@@ -28,6 +28,8 @@ let savingReceiptDate = false;
 let monthlyPaymentsVersion = 0;
 let monthlyPayments = null;
 let monthlyExporting = false;
+let otherIncomeVersion = 0;
+let otherIncomeAuthVersion = 0;
 let paymentEditVersion = 0;
 let paymentEditQuery = '';
 let editingPayment = null;
@@ -92,6 +94,14 @@ function setAuthenticated(authenticated) {
     $('#fee-list').replaceChildren();
     $('#fee-list-table').hidden = true;
     $('#fee-list-status').textContent = '';
+    otherIncomeVersion++;
+    otherIncomeAuthVersion++;
+    $('#other-income-form').reset();
+    updateOtherIncomeType();
+    $('#other-income-list').replaceChildren();
+    $('#other-income-table').hidden = true;
+    $('#other-income-status').textContent = '';
+    $('#other-income-retry').hidden = true;
     $('#export-cuotas-status').textContent = '';
     $('#summary-neighbors').textContent = '—';
     $('#summary-paid').textContent = '—';
@@ -774,6 +784,50 @@ function cell(row, value) {
   return td;
 }
 
+function updateOtherIncomeType() {
+  const form = $('#other-income-form');
+  const certificate = form.elements.tipo.value === 'certificado_residencia';
+  $('#other-income-folio-label').hidden = !certificate;
+  form.elements.folio.disabled = !certificate;
+  form.elements.folio.required = certificate;
+  if (!certificate) form.elements.folio.value = '';
+}
+
+async function loadOtherIncome() {
+  if (!session) return;
+  const version = ++otherIncomeVersion;
+  const list = $('#other-income-list');
+  list.replaceChildren();
+  $('#other-income-table').hidden = true;
+  $('#other-income-retry').hidden = true;
+  $('#other-income-status').textContent = 'Cargando ingresos…';
+  try {
+    const incomes = await rpc('cuotas_listar_otros_ingresos', {});
+    if (!session || version !== otherIncomeVersion) return;
+    if (!Array.isArray(incomes)) throw new Error('La respuesta de ingresos está incompleta.');
+    for (const income of incomes) {
+      const row = document.createElement('tr');
+      cell(row, income.fecha.split('-').reverse().join('/'));
+      cell(row, income.tipo === 'certificado_residencia' ? 'Certificado de residencia' : 'Fondo Concursable');
+      cell(row, income.folio || '—');
+      cell(row, income.descripcion);
+      cell(row, money.format(income.monto));
+      list.append(row);
+    }
+    const total = incomes.reduce((sum, income) => sum + Number(income.monto), 0);
+    $('#other-income-table').hidden = incomes.length === 0;
+    $('#other-income-status').textContent = `${incomes.length} ${incomes.length === 1 ? 'ingreso registrado' : 'ingresos registrados'}. Total: ${money.format(total)}.`;
+  } catch (error) {
+    if (!session || version !== otherIncomeVersion) return;
+    list.replaceChildren();
+    $('#other-income-table').hidden = true;
+    $('#other-income-status').textContent = error.code === 'PGRST202'
+      ? 'Para habilitar Otros ingresos, ejecuta supabase/otros_ingresos.sql en Supabase.'
+      : `No se pudieron cargar los ingresos: ${error.message}`;
+    $('#other-income-retry').hidden = false;
+  }
+}
+
 function validRut(value) {
   return formatRut(value) !== null;
 }
@@ -1219,10 +1273,38 @@ $('#treasury-menu').addEventListener('click', event => {
     showView(button.dataset.view);
     if (button.dataset.view === 'history-overview' && !historyOverviewPayments && !historyOverviewLoading) loadHistoryOverview();
     if (button.dataset.view === 'receipts') loadReceipts();
+    if (button.dataset.view === 'other-income') loadOtherIncome();
   }
 });
 
 $('#open-access').addEventListener('click', () => showView('access'));
+
+$('#other-income-form').addEventListener('change', event => {
+  if (event.target.name === 'tipo') updateOtherIncomeType();
+});
+$('#other-income-retry').addEventListener('click', loadOtherIncome);
+$('#other-income-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  withBusy(form, async () => {
+    const version = otherIncomeAuthVersion;
+    try {
+      await rpc('cuotas_registrar_otro_ingreso', {
+        p_tipo: form.elements.tipo.value, p_fecha: form.elements.fecha.value,
+        p_folio: form.elements.tipo.value === 'certificado_residencia' ? form.elements.folio.value.trim() : null,
+        p_descripcion: form.elements.descripcion.value.trim(), p_monto: Number(form.elements.monto.value)
+      });
+    } catch (error) {
+      if (error.code === 'PGRST202') throw new Error('Para habilitar Otros ingresos, ejecuta supabase/otros_ingresos.sql en Supabase.');
+      throw error;
+    }
+    if (!session || version !== otherIncomeAuthVersion) return;
+    form.reset();
+    updateOtherIncomeType();
+    showMessage('Ingreso guardado.');
+    await loadOtherIncome();
+  });
+});
 
 $('#neighbors-sort-headers').addEventListener('click', event => {
   const button = event.target.closest('[data-neighbor-sort]');

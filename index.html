@@ -32,6 +32,7 @@
         <button type="button" class="menu-link" data-view="history-year">Historia de pagos</button>
         <button type="button" class="menu-link" data-view="history-overview">Pagos por Año</button>
         <button type="button" class="menu-link" data-view="receipts">Comprobantes</button>
+        <button type="button" class="menu-link" data-view="other-income">Otros ingresos</button>
         <button type="button" class="menu-link" data-view="dues">Valor Cuota</button>
       </nav>
       <section id="view-dashboard" class="view">
@@ -237,6 +238,33 @@
               </table>
             </div>
           </dialog>
+        </section>
+      </section>
+      <section id="view-other-income" class="view" hidden>
+        <section class="card">
+          <h2>Otros ingresos</h2>
+          <p>Ingresos distintos de las cuotas de socios. No se incluyen en el total de cuotas.</p>
+          <form id="other-income-form">
+            <label>Tipo<select name="tipo" required>
+              <option value="">Selecciona un tipo</option>
+              <option value="certificado_residencia">Certificado de residencia</option>
+              <option value="fondo_concursable">Fondo Concursable</option>
+            </select></label>
+            <label>Fecha<input name="fecha" type="date" min="2000-01-01" max="2100-12-31" required></label>
+            <label id="other-income-folio-label" hidden>Folio<input name="folio" type="text" maxlength="30" disabled></label>
+            <label>Descripción<input name="descripcion" type="text" maxlength="500" required></label>
+            <label>Monto en pesos<input name="monto" type="number" min="1" max="1000000000" step="1" required></label>
+            <button type="submit">Guardar ingreso</button>
+          </form>
+          <h3>Ingresos registrados</h3>
+          <p id="other-income-status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table id="other-income-table" hidden>
+              <thead><tr><th>Fecha</th><th>Tipo</th><th>Folio</th><th>Descripción</th><th>Monto</th></tr></thead>
+              <tbody id="other-income-list"></tbody>
+            </table>
+          </div>
+          <button type="button" id="other-income-retry" class="outline" hidden>Volver a cargar</button>
         </section>
       </section>
       <section id="view-dues" class="view" hidden>

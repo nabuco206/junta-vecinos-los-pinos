@@ -337,6 +337,9 @@ function setup() {
     createElement() { return new Element(); }
   };
   document.querySelector('#monthly-payments-form').querySelector = () => new Element();
+  const otherIncomeForm = document.querySelector('#other-income-form');
+  otherIncomeForm.elements = { tipo: { value: '' }, fecha: { value: '' }, folio: { value: '' }, descripcion: { value: '' }, monto: { value: '' } };
+  otherIncomeForm.reset = () => { for (const field of Object.values(otherIncomeForm.elements)) field.value = ''; };
   const context = createContext({ document, Option: Element, setTimeout, clearTimeout });
   runInContext(readFileSync(new URL('../vista-cuotas.js', import.meta.url), 'utf8'), context);
   runInContext(readFileSync(new URL('../app.js', import.meta.url), 'utf8'), context);
@@ -344,6 +347,64 @@ function setup() {
   document.querySelector('#history-year-neighbor').value = '1';
   return { context, document };
 }
+
+test('registra los dos tipos de ingreso y muestra la lista separada', async () => {
+  const app = setup();
+  const form = app.document.querySelector('#other-income-form');
+  const calls = [];
+  app.context.mockRpc = async (name, args) => {
+    calls.push({ name, args });
+    if (name === 'cuotas_listar_otros_ingresos') return [
+      { fecha: '2026-02-02', tipo: 'fondo_concursable', folio: null, descripcion: 'Proyecto', monto: 100000 },
+      { fecha: '2026-01-03', tipo: 'certificado_residencia', folio: '001', descripcion: 'Certificado', monto: 5000 }
+    ];
+  };
+  app.context.mockBusy = (_form, operation) => { app.context.savePromise = operation(); };
+  runInContext('session = {}; rpc = mockRpc; withBusy = mockBusy', app.context);
+  form.elements.tipo.value = 'certificado_residencia';
+  form.listeners.change({ target: { name: 'tipo' } });
+  assert.equal(form.elements.folio.required, true);
+  form.elements.folio.value = ' 001 ';
+  form.elements.fecha.value = '2026-01-03';
+  form.elements.descripcion.value = ' Certificado ';
+  form.elements.monto.value = '5000';
+  form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  await app.context.savePromise;
+  assert.equal(calls[0].name, 'cuotas_registrar_otro_ingreso');
+  assert.equal(calls[0].args.p_folio, '001');
+  assert.equal(calls[0].args.p_descripcion, 'Certificado');
+  assert.equal(app.document.querySelector('#other-income-status').textContent, '2 ingresos registrados. Total: $105.000.');
+  assert.deepEqual(app.document.querySelector('#other-income-list').children.map(row => row.children.map(cell => cell.textContent)), [
+    ['02/02/2026', 'Fondo Concursable', '—', 'Proyecto', '$100.000'],
+    ['03/01/2026', 'Certificado de residencia', '001', 'Certificado', '$5.000']
+  ]);
+  form.elements.tipo.value = 'fondo_concursable';
+  form.elements.folio.value = 'irrelevante';
+  form.listeners.change({ target: { name: 'tipo' } });
+  assert.equal(form.elements.folio.disabled, true);
+  form.elements.fecha.value = '2026-02-02';
+  form.elements.descripcion.value = 'Proyecto';
+  form.elements.monto.value = '100000';
+  form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  await app.context.savePromise;
+  assert.equal(calls[2].args.p_folio, null);
+});
+
+test('otros ingresos informa errores y descarta cargas antiguas', async () => {
+  const app = setup();
+  let resolveFirst;
+  app.context.mockRpc = () => new Promise(resolve => { resolveFirst = resolve; });
+  runInContext('session = {}; rpc = mockRpc', app.context);
+  const old = runInContext('loadOtherIncome()', app.context);
+  app.context.mockRpc = async () => { throw Object.assign(new Error('No existe'), { code: 'PGRST202' }); };
+  runInContext('rpc = mockRpc', app.context);
+  await runInContext('loadOtherIncome()', app.context);
+  resolveFirst([{ fecha: '2026-01-01', tipo: 'fondo_concursable', descripcion: 'Antiguo', monto: 1000 }]);
+  await old;
+  assert.match(app.document.querySelector('#other-income-status').textContent, /otros_ingresos.sql/);
+  assert.equal(app.document.querySelector('#other-income-list').children.length, 0);
+  assert.equal(app.document.querySelector('#other-income-retry').hidden, false);
+});
 
 test('muestra la cuota del año actual independientemente del año del tablero', () => {
   const app = setup([]);
