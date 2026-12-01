@@ -805,10 +805,16 @@ async function loadOtherIncome() {
     const incomes = await rpc('cuotas_listar_otros_ingresos', {});
     if (!session || version !== otherIncomeVersion) return;
     if (!Array.isArray(incomes)) throw new Error('La respuesta de ingresos está incompleta.');
+    const incomeTypes = {
+      certificado_residencia: 'Certificado de residencia',
+      fondo_concursable: 'Fondo Concursable',
+      interes_libreta_ahorro: 'Interés Libreta ahorro'
+    };
     for (const income of incomes) {
+      if (!Object.hasOwn(incomeTypes, income.tipo)) throw new Error('Se encontró un tipo de ingreso desconocido.');
       const row = document.createElement('tr');
       cell(row, income.fecha.split('-').reverse().join('/'));
-      cell(row, income.tipo === 'certificado_residencia' ? 'Certificado de residencia' : 'Fondo Concursable');
+      cell(row, incomeTypes[income.tipo]);
       cell(row, income.folio || '—');
       cell(row, income.descripcion);
       cell(row, money.format(income.monto));

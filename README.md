@@ -120,8 +120,10 @@ a todos.
 - **Valor Cuota** muestra el monto configurado para el año actual y la lista
   de valores registrados por año; permite configurar cuotas de otros años. Si
   no existe un monto para el año actual, se informa en pantalla.
-- **Otros ingresos** registra certificados de residencia (con folio) y fondos
-  concursables, con fecha, descripción y monto. El listado y su total son
+- **Otros ingresos** registra certificados de residencia (con folio), fondos
+  concursables e interés de libreta de ahorro, con fecha, descripción y monto.
+  Ejecuta nuevamente `supabase/otros_ingresos.sql` para habilitar el nuevo tipo
+  en instalaciones existentes. El listado y su total son
   independientes de las cuotas y no modifican pagos ni deuda de los socios.
 - **Comprobantes** lista los pagos con número de comprobante, incluidos los
   anulados y los números repetidos, y permite descargar el listado en Excel.

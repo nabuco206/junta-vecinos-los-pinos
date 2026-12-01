@@ -3,16 +3,22 @@ begin;
 
 create table if not exists cuotas_privado.otros_ingresos (
   id bigint generated always as identity primary key,
-  tipo text not null check (tipo in ('certificado_residencia', 'fondo_concursable')),
+  tipo text not null,
   fecha date not null check (fecha between date '2000-01-01' and date '2100-12-31'),
   folio text,
   descripcion text not null check (length(btrim(descripcion)) between 1 and 500),
   monto bigint not null check (monto between 1 and 1000000000),
   creado_por uuid not null references auth.users(id),
-  creado_en timestamptz not null default now(),
-  check ((tipo = 'certificado_residencia' and folio is not null and length(btrim(folio)) between 1 and 30)
-    or (tipo = 'fondo_concursable' and folio is null))
+  creado_en timestamptz not null default now()
 );
+alter table cuotas_privado.otros_ingresos
+  drop constraint if exists otros_ingresos_tipo_check,
+  drop constraint if exists otros_ingresos_check,
+  add constraint otros_ingresos_tipo_check
+    check (tipo in ('certificado_residencia', 'fondo_concursable', 'interes_libreta_ahorro')),
+  add constraint otros_ingresos_check
+    check ((tipo = 'certificado_residencia' and folio is not null and length(btrim(folio)) between 1 and 30)
+      or (tipo in ('fondo_concursable', 'interes_libreta_ahorro') and folio is null));
 revoke all on table cuotas_privado.otros_ingresos from public, anon, authenticated;
 revoke all on sequence cuotas_privado.otros_ingresos_id_seq from public, anon, authenticated;
 
@@ -22,12 +28,12 @@ create or replace function public.cuotas_registrar_otro_ingreso(
 declare v_folio text := nullif(btrim(p_folio), '');
 begin
   perform cuotas_privado.verificar_acceso();
-  if p_tipo is null or p_tipo not in ('certificado_residencia', 'fondo_concursable')
+  if p_tipo is null or p_tipo not in ('certificado_residencia', 'fondo_concursable', 'interes_libreta_ahorro')
     or p_fecha is null or p_fecha not between date '2000-01-01' and date '2100-12-31'
     or p_descripcion is null or length(btrim(p_descripcion)) not between 1 and 500
     or p_monto is null or p_monto not between 1 and 1000000000
     or (p_tipo = 'certificado_residencia' and (v_folio is null or length(v_folio) > 30))
-    or (p_tipo = 'fondo_concursable' and v_folio is not null) then
+    or (p_tipo in ('fondo_concursable', 'interes_libreta_ahorro') and v_folio is not null) then
     raise exception 'Completa los datos del ingreso correctamente';
   end if;
   insert into cuotas_privado.otros_ingresos(tipo, fecha, folio, descripcion, monto, creado_por)

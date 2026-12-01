@@ -355,6 +355,7 @@ test('registra los dos tipos de ingreso y muestra la lista separada', async () =
   app.context.mockRpc = async (name, args) => {
     calls.push({ name, args });
     if (name === 'cuotas_listar_otros_ingresos') return [
+      { fecha: '2026-03-01', tipo: 'interes_libreta_ahorro', folio: null, descripcion: 'Interés', monto: 1234 },
       { fecha: '2026-02-02', tipo: 'fondo_concursable', folio: null, descripcion: 'Proyecto', monto: 100000 },
       { fecha: '2026-01-03', tipo: 'certificado_residencia', folio: '001', descripcion: 'Certificado', monto: 5000 }
     ];
@@ -373,8 +374,9 @@ test('registra los dos tipos de ingreso y muestra la lista separada', async () =
   assert.equal(calls[0].name, 'cuotas_registrar_otro_ingreso');
   assert.equal(calls[0].args.p_folio, '001');
   assert.equal(calls[0].args.p_descripcion, 'Certificado');
-  assert.equal(app.document.querySelector('#other-income-status').textContent, '2 ingresos registrados. Total: $105.000.');
+  assert.equal(app.document.querySelector('#other-income-status').textContent, '3 ingresos registrados. Total: $106.234.');
   assert.deepEqual(app.document.querySelector('#other-income-list').children.map(row => row.children.map(cell => cell.textContent)), [
+    ['01/03/2026', 'Interés Libreta ahorro', '—', 'Interés', '$1.234'],
     ['02/02/2026', 'Fondo Concursable', '—', 'Proyecto', '$100.000'],
     ['03/01/2026', 'Certificado de residencia', '001', 'Certificado', '$5.000']
   ]);
@@ -388,6 +390,16 @@ test('registra los dos tipos de ingreso y muestra la lista separada', async () =
   form.listeners.submit({ preventDefault() {}, currentTarget: form });
   await app.context.savePromise;
   assert.equal(calls[2].args.p_folio, null);
+  form.elements.tipo.value = 'interes_libreta_ahorro';
+  form.listeners.change({ target: { name: 'tipo' } });
+  assert.equal(form.elements.folio.disabled, true);
+  form.elements.fecha.value = '2026-03-01';
+  form.elements.descripcion.value = 'Interés';
+  form.elements.monto.value = '1234';
+  form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  await app.context.savePromise;
+  assert.equal(calls[4].args.p_tipo, 'interes_libreta_ahorro');
+  assert.equal(calls[4].args.p_folio, null);
 });
 
 test('otros ingresos informa errores y descarta cargas antiguas', async () => {
