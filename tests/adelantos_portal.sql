@@ -2,7 +2,7 @@
 begin;
 insert into auth.users(id, email) values ('00000000-0000-0000-0000-000000000001', 'tesorero@example.invalid');
 insert into cuotas_privado.vecinos(id, nombre, rut, inicio) overriding system value
-values (1, 'Ana', '12.345.678-K', date_trunc('month', current_date)::date),
+values (1, 'Ana', '12.345.678-5', date_trunc('month', current_date)::date),
        (2, 'Otro vecino', '11.111.111-1', date_trunc('month', current_date)::date);
 insert into cuotas_privado.aranceles(anio, monto)
 values (extract(year from current_date)::integer, 1000),
@@ -23,7 +23,7 @@ set local role anon;
 do $$
 declare resultado jsonb; anio integer := extract(year from current_date)::integer;
 begin
-  resultado := public.vecino_mis_cuotas(anio, '12345678K', 'clave-prueba');
+  resultado := public.vecino_mis_cuotas(anio, '123456785', 'clave-prueba');
   if (resultado->>'deuda_hasta_hoy')::int <> 1000 then
     raise exception 'La deuda hasta hoy fue alterada: %', resultado;
   end if;
@@ -39,7 +39,7 @@ begin
     select 1 from jsonb_array_elements(resultado->'cuotas') c
     where c->>'mes' in (make_date(anio + 1, 2, 1)::text, make_date(anio + 1, 4, 1)::text)
   ) then raise exception 'Se muestran pagos anulados o de otro vecino'; end if;
-  resultado := public.vecino_mis_cuotas(anio, '12345678K', 'incorrecta');
+  resultado := public.vecino_mis_cuotas(anio, '123456785', 'incorrecta');
   if resultado->>'codigo' <> 'credenciales' or resultado ? 'cuotas' then
     raise exception 'Se mostraron datos con clave incorrecta';
   end if;
