@@ -340,6 +340,9 @@ function setup() {
   const otherIncomeForm = document.querySelector('#other-income-form');
   otherIncomeForm.elements = { tipo: { value: '' }, fecha: { value: '' }, folio: { value: '' }, descripcion: { value: '' }, monto: { value: '' } };
   otherIncomeForm.reset = () => { for (const field of Object.values(otherIncomeForm.elements)) field.value = ''; };
+  const expensesForm = document.querySelector('#expenses-form');
+  expensesForm.elements = { fecha: { value: '' }, comprobante: { value: '' }, descripcion: { value: '' }, monto: { value: '' } };
+  expensesForm.reset = () => { for (const field of Object.values(expensesForm.elements)) field.value = ''; };
   const context = createContext({ document, Option: Element, setTimeout, clearTimeout });
   runInContext(readFileSync(new URL('../vista-cuotas.js', import.meta.url), 'utf8'), context);
   runInContext(readFileSync(new URL('../app.js', import.meta.url), 'utf8'), context);
@@ -347,6 +350,52 @@ function setup() {
   document.querySelector('#history-year-neighbor').value = '1';
   return { context, document };
 }
+
+test('registra egresos con comprobante y muestra lista y total', async () => {
+  const app = setup();
+  const form = app.document.querySelector('#expenses-form');
+  const calls = [];
+  app.context.mockRpc = async (name, args) => {
+    calls.push({ name, args });
+    if (name === 'cuotas_listar_egresos') return [
+      { fecha: '2026-02-02', comprobante: 'AB-2', descripcion: 'Servicio', monto: 10000 },
+      { fecha: '2026-01-03', comprobante: '001', descripcion: 'Material', monto: 5000 }
+    ];
+  };
+  app.context.mockBusy = (_form, operation) => { app.context.savePromise = operation(); };
+  runInContext('session = {}; rpc = mockRpc; withBusy = mockBusy', app.context);
+  form.elements.fecha.value = '2026-01-03';
+  form.elements.comprobante.value = ' 001 ';
+  form.elements.descripcion.value = ' Material ';
+  form.elements.monto.value = '5000';
+  form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  await app.context.savePromise;
+  assert.equal(calls[0].name, 'cuotas_registrar_egreso');
+  assert.equal(calls[0].args.p_comprobante, '001');
+  assert.equal(calls[0].args.p_descripcion, 'Material');
+  assert.equal(calls[0].args.p_monto, 5000);
+  assert.equal(app.document.querySelector('#expenses-status').textContent, '2 egresos registrados. Total: $15.000.');
+  assert.deepEqual(app.document.querySelector('#expenses-list').children.map(row => row.children.map(cell => cell.textContent)), [
+    ['02/02/2026', 'AB-2', 'Servicio', '$10.000'],
+    ['03/01/2026', '001', 'Material', '$5.000']
+  ]);
+});
+
+test('egresos informa errores y descarta cargas antiguas', async () => {
+  const app = setup();
+  let resolveFirst;
+  app.context.mockRpc = () => new Promise(resolve => { resolveFirst = resolve; });
+  runInContext('session = {}; rpc = mockRpc', app.context);
+  const old = runInContext('loadExpenses()', app.context);
+  app.context.mockRpc = async () => { throw Object.assign(new Error('No existe'), { code: 'PGRST202' }); };
+  runInContext('rpc = mockRpc', app.context);
+  await runInContext('loadExpenses()', app.context);
+  resolveFirst([{ fecha: '2026-01-01', comprobante: '1', descripcion: 'Antiguo', monto: 1000 }]);
+  await old;
+  assert.match(app.document.querySelector('#expenses-status').textContent, /egresos.sql/);
+  assert.equal(app.document.querySelector('#expenses-list').children.length, 0);
+  assert.equal(app.document.querySelector('#expenses-retry').hidden, false);
+});
 
 test('registra los dos tipos de ingreso y muestra la lista separada', async () => {
   const app = setup();

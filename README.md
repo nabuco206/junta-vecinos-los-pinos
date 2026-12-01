@@ -45,7 +45,7 @@ las funciones correspondientes.
 11. Ejecuta `supabase/numero_socio.sql` para agregar el número de socio opcional y
     único. También debe ejecutarse en instalaciones existentes; no cambia datos.
    Para habilitar **Otros ingresos**, ejecuta `supabase/otros_ingresos.sql`
-   después de `cuotas.sql`.
+   después de `cuotas.sql`. Para **Egresos**, ejecuta `supabase/egresos.sql`.
 12. Abre la página publicada e inicia sesión con ese usuario. Configura la cuota
    mensual para cada año necesario, registra los vecinos con su mes de inicio
    y registra los pagos.
@@ -125,6 +125,8 @@ a todos.
   Ejecuta nuevamente `supabase/otros_ingresos.sql` para habilitar el nuevo tipo
   en instalaciones existentes. El listado y su total son
   independientes de las cuotas y no modifican pagos ni deuda de los socios.
+- **Egresos** registra fecha, número de comprobante, descripción y monto. Su
+  listado y total son independientes de las cuotas y de los ingresos.
 - **Comprobantes** lista los pagos con número de comprobante, incluidos los
   anulados y los números repetidos, y permite descargar el listado en Excel.
   Los encabezados permiten ordenar el listado y el Excel seguirá ese orden.

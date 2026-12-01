@@ -33,6 +33,7 @@
         <button type="button" class="menu-link" data-view="history-overview">Pagos por Año</button>
         <button type="button" class="menu-link" data-view="receipts">Comprobantes</button>
         <button type="button" class="menu-link" data-view="other-income">Otros ingresos</button>
+        <button type="button" class="menu-link" data-view="expenses">Egresos</button>
         <button type="button" class="menu-link" data-view="dues">Valor Cuota</button>
       </nav>
       <section id="view-dashboard" class="view">
@@ -266,6 +267,28 @@
             </table>
           </div>
           <button type="button" id="other-income-retry" class="outline" hidden>Volver a cargar</button>
+        </section>
+      </section>
+      <section id="view-expenses" class="view" hidden>
+        <section class="card">
+          <h2>Egresos</h2>
+          <p>Los egresos se registran por separado y no modifican las cuotas de socios.</p>
+          <form id="expenses-form">
+            <label>Fecha<input name="fecha" type="date" min="2000-01-01" max="2100-12-31" required></label>
+            <label>Número de comprobante<input name="comprobante" type="text" maxlength="30" required></label>
+            <label>Descripción<input name="descripcion" type="text" maxlength="500" required></label>
+            <label>Monto en pesos<input name="monto" type="number" min="1" max="1000000000" step="1" required></label>
+            <button type="submit">Guardar egreso</button>
+          </form>
+          <h3>Egresos registrados</h3>
+          <p id="expenses-status" aria-live="polite"></p>
+          <div class="table-wrap">
+            <table id="expenses-table" hidden>
+              <thead><tr><th>Fecha</th><th>Comprobante</th><th>Descripción</th><th>Monto</th></tr></thead>
+              <tbody id="expenses-list"></tbody>
+            </table>
+          </div>
+          <button type="button" id="expenses-retry" class="outline" hidden>Volver a cargar</button>
         </section>
       </section>
       <section id="view-dues" class="view" hidden>

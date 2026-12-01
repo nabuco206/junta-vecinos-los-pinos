@@ -30,6 +30,8 @@ let monthlyPayments = null;
 let monthlyExporting = false;
 let otherIncomeVersion = 0;
 let otherIncomeAuthVersion = 0;
+let expensesVersion = 0;
+let expensesAuthVersion = 0;
 let paymentEditVersion = 0;
 let paymentEditQuery = '';
 let editingPayment = null;
@@ -102,6 +104,13 @@ function setAuthenticated(authenticated) {
     $('#other-income-table').hidden = true;
     $('#other-income-status').textContent = '';
     $('#other-income-retry').hidden = true;
+    expensesVersion++;
+    expensesAuthVersion++;
+    $('#expenses-form').reset();
+    $('#expenses-list').replaceChildren();
+    $('#expenses-table').hidden = true;
+    $('#expenses-status').textContent = '';
+    $('#expenses-retry').hidden = true;
     $('#export-cuotas-status').textContent = '';
     $('#summary-neighbors').textContent = '—';
     $('#summary-paid').textContent = '—';
@@ -834,6 +843,40 @@ async function loadOtherIncome() {
   }
 }
 
+async function loadExpenses() {
+  if (!session) return;
+  const version = ++expensesVersion;
+  const list = $('#expenses-list');
+  list.replaceChildren();
+  $('#expenses-table').hidden = true;
+  $('#expenses-retry').hidden = true;
+  $('#expenses-status').textContent = 'Cargando egresos…';
+  try {
+    const expenses = await rpc('cuotas_listar_egresos', {});
+    if (!session || version !== expensesVersion) return;
+    if (!Array.isArray(expenses)) throw new Error('La respuesta de egresos está incompleta.');
+    for (const expense of expenses) {
+      const row = document.createElement('tr');
+      cell(row, expense.fecha.split('-').reverse().join('/'));
+      cell(row, expense.comprobante);
+      cell(row, expense.descripcion);
+      cell(row, money.format(expense.monto));
+      list.append(row);
+    }
+    const total = expenses.reduce((sum, expense) => sum + Number(expense.monto), 0);
+    $('#expenses-table').hidden = expenses.length === 0;
+    $('#expenses-status').textContent = `${expenses.length} ${expenses.length === 1 ? 'egreso registrado' : 'egresos registrados'}. Total: ${money.format(total)}.`;
+  } catch (error) {
+    if (!session || version !== expensesVersion) return;
+    list.replaceChildren();
+    $('#expenses-table').hidden = true;
+    $('#expenses-status').textContent = error.code === 'PGRST202'
+      ? 'Para habilitar Egresos, ejecuta supabase/egresos.sql en Supabase.'
+      : `No se pudieron cargar los egresos: ${error.message}`;
+    $('#expenses-retry').hidden = false;
+  }
+}
+
 function validRut(value) {
   return formatRut(value) !== null;
 }
@@ -1280,10 +1323,35 @@ $('#treasury-menu').addEventListener('click', event => {
     if (button.dataset.view === 'history-overview' && !historyOverviewPayments && !historyOverviewLoading) loadHistoryOverview();
     if (button.dataset.view === 'receipts') loadReceipts();
     if (button.dataset.view === 'other-income') loadOtherIncome();
+    if (button.dataset.view === 'expenses') loadExpenses();
   }
 });
 
 $('#open-access').addEventListener('click', () => showView('access'));
+
+$('#expenses-retry').addEventListener('click', loadExpenses);
+$('#expenses-form').addEventListener('submit', event => {
+  event.preventDefault();
+  const form = event.currentTarget;
+  withBusy(form, async () => {
+    const version = expensesAuthVersion;
+    try {
+      await rpc('cuotas_registrar_egreso', {
+        p_fecha: form.elements.fecha.value,
+        p_comprobante: form.elements.comprobante.value.trim(),
+        p_descripcion: form.elements.descripcion.value.trim(),
+        p_monto: Number(form.elements.monto.value)
+      });
+    } catch (error) {
+      if (error.code === 'PGRST202') throw new Error('Para habilitar Egresos, ejecuta supabase/egresos.sql en Supabase.');
+      throw error;
+    }
+    if (!session || version !== expensesAuthVersion) return;
+    form.reset();
+    showMessage('Egreso guardado.');
+    await loadExpenses();
+  });
+});
 
 $('#other-income-form').addEventListener('change', event => {
   if (event.target.name === 'tipo') updateOtherIncomeType();
