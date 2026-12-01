@@ -136,11 +136,17 @@ begin
         'pagado', coalesce(p.pagado, 0),
         'comprobantes', coalesce(p.comprobantes, '[]'::jsonb)
       ) order by m.mes)
-      from generate_series(
-        v_inicio::timestamp,
-        v_mes_actual::timestamp,
-        interval '1 month'
-      ) m(mes)
+      from (
+        select mes::date as mes from generate_series(
+          v_inicio::timestamp, v_mes_actual::timestamp, interval '1 month'
+        ) mes
+        union
+        select ap.mes
+        from cuotas_privado.aplicaciones ap
+        join cuotas_privado.pagos pg on pg.id = ap.pago_id
+        where pg.vecino_id = v_vecino_id and pg.anulado_en is null
+          and ap.mes > v_mes_actual and ap.mes >= v_inicio
+      ) m
       left join cuotas_privado.aranceles a
         on a.anio = extract(year from m.mes)::integer
       left join lateral (

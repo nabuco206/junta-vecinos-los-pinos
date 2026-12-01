@@ -411,6 +411,34 @@ test('informa cuotas sin configurar y respeta vecinos exentos', () => {
   assert.equal(exempt.cuotas[0].monto, 0);
 });
 
+test('muestra solo meses futuros con abonos vigentes sin sumarlos a la deuda', () => {
+  const app = setup();
+  app.context.neighbor = { inicio: '2025-01-01', no_paga_cuota: false };
+  app.context.fees = [{ anio: 2025, monto: 1000 }, { anio: 2026, monto: 1000 }];
+  app.context.payments = [
+    { comprobante: '100', aplicaciones: [
+      { mes: '2025-01-01', monto: 500 }, { mes: '2025-03-01', monto: 1000 },
+      { mes: '2026-02-01', monto: 400 }, { mes: '2027-01-01', monto: 200 }
+    ] },
+    { comprobante: '101', anulado_en: '2025-01-01', aplicaciones: [{ mes: '2026-01-01', monto: 1000 }] }
+  ];
+  const data = runInContext("buildIndividualDues(neighbor, fees, payments, new Date('2025-01-15T12:00:00Z'))", app.context);
+  assert.equal(data.deuda_hasta_hoy, 500);
+  assert.equal(data.configuracion_completa, true);
+  assert.deepEqual(Array.from(data.cuotas, due => due.mes), ['2025-01-01', '2025-03-01', '2026-02-01', '2027-01-01']);
+  app.context.vista = data;
+  runInContext("mostrarVistaCuotas(vista, {status: document.querySelector('#history-year-status'), balance: document.querySelector('#history-year-balance'), dues: document.querySelector('#history-year-months')})", app.context);
+  const years = app.document.querySelector('#history-year-months').children;
+  const unknown = years[0].children[1].children[0];
+  assert.equal(unknown.children[2].textContent, 'Sin configurar');
+  assert.equal(unknown.children[3].textContent, 'Abonado $200');
+  const partial = years[1].children[1].children[0];
+  assert.equal(partial.children[2].textContent, 'Abono anticipado');
+  assert.equal(partial.children[3].textContent, 'Abonado $400 de $1.000');
+  assert.notEqual(partial.className, 'dues-month overdue');
+  assert.equal(years[2].children[1].children[1].children[2].textContent, 'Pagada anticipadamente');
+});
+
 test('la vista individual descarta respuestas obsoletas al cambiar de vecino', async () => {
   const app = setup();
   let resolveFirst;
@@ -696,7 +724,8 @@ test('el portal del vecino deja en blanco las fechas ausentes y conserva las reg
       { mes: '2024-12-01', monto: 1000, pagado: 1000, comprobantes: ['411'] },
       { mes: '2025-01-01', monto: 1000, pagado: 500, comprobantes: ['433', '434'] },
       { mes: '2025-02-01', monto: 1000, pagado: 0 },
-      { mes: '2025-03-01', monto: null, pagado: 0 }
+      { mes: '2025-03-01', monto: null, pagado: 0 },
+      { mes: '2026-01-01', monto: 1000, pagado: 1000, comprobantes: ['500'] }
     ],
     pagos: [
       { fecha: null, comprobante: '1', monto: 1000, aplicaciones: [] },
@@ -710,11 +739,12 @@ test('el portal del vecino deja en blanco las fechas ausentes y conserva las reg
   assert.equal(rows[1].children[0].textContent, '04/03/2025');
   assert.equal(context.testData.pagos[0].fecha, null);
   const years = document.querySelector('#dues').children;
-  assert.deepEqual(years.map(year => year.dataset.year), ['2025', '2024', '2020', '2019']);
-  assert.equal(years[0].children[0].textContent, '2025');
-  assert.equal(years[2].children[0].textContent, '2020 (Sin Cobro por Pandemia Acuerdo a asamblea)');
-  assert.equal(years[3].children[0].textContent, '2019 (Sin Cobro por Pandemia Acuerdo a asamblea)');
-  const months = years[0].children[1].children;
+  assert.deepEqual(years.map(year => year.dataset.year), ['2026', '2025', '2024', '2020', '2019']);
+  assert.equal(years[0].children[1].children[0].children[2].textContent, 'Pagada anticipadamente');
+  assert.equal(years[1].children[0].textContent, '2025');
+  assert.equal(years[3].children[0].textContent, '2020 (Sin Cobro por Pandemia Acuerdo a asamblea)');
+  assert.equal(years[4].children[0].textContent, '2019 (Sin Cobro por Pandemia Acuerdo a asamblea)');
+  const months = years[1].children[1].children;
   assert.equal(months[0].children[1].textContent, 'N.º 433, 434');
   assert.equal(months[0].children[2].textContent, 'Debe $500');
   assert.equal(months[0].children[3].textContent, 'Abonado $500');
@@ -723,10 +753,10 @@ test('el portal del vecino deja en blanco las fechas ausentes y conserva las reg
   assert.equal(months[1].className, 'dues-month overdue');
   assert.equal(months[2].children[1].textContent, 'Sin configurar');
   assert.equal(months[2].className, 'dues-month unconfigured');
-  const previousYearPaidMonth = years[1].children[1].children[0];
+  const previousYearPaidMonth = years[2].children[1].children[0];
   assert.equal(previousYearPaidMonth.children[1].textContent, 'N.º 411');
   assert.equal(previousYearPaidMonth.children[2].textContent, 'Pagada');
-  const pandemicMonth = years[3].children[1].children[0];
+  const pandemicMonth = years[4].children[1].children[0];
   assert.equal(pandemicMonth.className, 'dues-month not-charged');
   assert.equal(pandemicMonth.children[1].textContent, 'N.º 100');
   assert.equal(pandemicMonth.children[2].textContent, 'No cobrado');

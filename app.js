@@ -920,6 +920,15 @@ function buildIndividualDues(neighbor, fees, payments, now = new Date()) {
     if (monto !== null && !neighbor.no_paga_cuota && !noCobrado) deuda += Math.max(monto - pagado, 0);
     if (++month === 13) { month = 1; year++; }
   }
+  for (const [mes, paid] of [...paidByMonth].sort(([a], [b]) => a.localeCompare(b))) {
+    if (mes <= monthNow || mes < neighbor.inicio) continue;
+    const year = Number(mes.slice(0, 4));
+    const noCobrado = [2019, 2020].includes(year);
+    cuotas.push({
+      mes, monto: neighbor.no_paga_cuota || noCobrado ? 0 : (feeByYear.get(year) ?? null),
+      no_cobrado: noCobrado, pagado: paid.pagado, comprobantes: [...paid.comprobantes].sort()
+    });
+  }
   return { vecino: neighbor, mes_actual: monthNow, configuracion_completa: configuracionCompleta, deuda_hasta_hoy: deuda, cuotas };
 }
 

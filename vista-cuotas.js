@@ -50,22 +50,28 @@ function mostrarVistaCuotas(data, elements) {
       }
       const amount = document.createElement('span');
       const detail = document.createElement('small');
+      const adelantado = due.mes > data.mes_actual;
       if (due.no_cobrado) {
         month.classList.add('not-charged');
         amount.textContent = 'No cobrado';
         detail.textContent = due.pagado > 0 ? `Pagado ${money.format(due.pagado)}` : '';
       } else if (exento) {
         amount.textContent = 'Exento';
+        detail.textContent = adelantado && due.pagado > 0 ? `Pagado ${money.format(due.pagado)}` : '';
       } else if (balance === null) {
         month.classList.add('unconfigured');
         amount.textContent = 'Sin configurar';
+        detail.textContent = adelantado && due.pagado > 0 ? `Abonado ${money.format(due.pagado)}` : '';
+      } else if (adelantado && balance > 0) {
+        amount.textContent = 'Abono anticipado';
+        detail.textContent = `Abonado ${money.format(due.pagado)} de ${money.format(due.monto)}`;
       } else if (balance > 0) {
         month.classList.add('overdue');
         amount.textContent = `Debe ${money.format(balance)}`;
         detail.textContent = due.pagado > 0 ? `Abonado ${money.format(due.pagado)}` : 'Pendiente';
       } else {
         month.classList.add('paid');
-        amount.textContent = 'Pagada';
+        amount.textContent = adelantado ? 'Pagada anticipadamente' : 'Pagada';
         detail.textContent = money.format(due.pagado);
       }
       month.append(amount);

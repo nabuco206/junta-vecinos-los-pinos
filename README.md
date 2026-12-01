@@ -161,7 +161,10 @@ a todos.
 - **Historia de pagos** permite seleccionar un vecino y consultar sus cuotas
   desde el ingreso hasta el mes actual con la misma presentación del portal:
   mes de inicio registrado, saldo, comprobantes y estado mensual. El sistema no
-  guarda el día de inscripción. Los pagos anulados no se suman.
+  guarda el día de inscripción. También muestra los meses futuros con pagos
+  vigentes, sin incluirlos en la deuda hasta hoy. Para mostrarlos en el portal
+  de vecinos, vuelve a ejecutar `supabase/portal_vecinos.sql` en Supabase.
+  Los pagos anulados no se suman.
 - **Pagos por Año** presenta a todos los vecinos y los doce meses de un
   año, con comprobante y fecha de cada pago vigente aplicado. Los pagos anulados
   se consultan en los otros historiales. Una celda vacía no implica deuda.
