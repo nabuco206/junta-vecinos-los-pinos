@@ -11,6 +11,8 @@ create table if not exists cuotas_privado.otros_ingresos (
   creado_por uuid not null references auth.users(id),
   creado_en timestamptz not null default now()
 );
+alter table cuotas_privado.otros_ingresos add column if not exists revision integer not null default 1;
+alter table cuotas_privado.otros_ingresos add column if not exists eliminado_en timestamptz;
 alter table cuotas_privado.otros_ingresos
   drop constraint if exists otros_ingresos_tipo_check,
   drop constraint if exists otros_ingresos_check,
@@ -47,10 +49,10 @@ begin
   perform cuotas_privado.verificar_acceso();
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-      'id', id, 'tipo', tipo, 'fecha', fecha, 'folio', folio,
+      'id', id, 'revision', revision, 'tipo', tipo, 'fecha', fecha, 'folio', folio,
       'descripcion', descripcion, 'monto', monto
     ) order by fecha desc, id desc)
-    from cuotas_privado.otros_ingresos
+    from cuotas_privado.otros_ingresos where eliminado_en is null
   ), '[]'::jsonb);
 end;
 $$;

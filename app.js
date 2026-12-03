@@ -32,6 +32,8 @@ let otherIncomeVersion = 0;
 let otherIncomeAuthVersion = 0;
 let expensesVersion = 0;
 let expensesAuthVersion = 0;
+let editingIncome = null;
+let editingExpense = null;
 let paymentEditVersion = 0;
 let paymentEditQuery = '';
 let editingPayment = null;
@@ -98,15 +100,14 @@ function setAuthenticated(authenticated) {
     $('#fee-list-status').textContent = '';
     otherIncomeVersion++;
     otherIncomeAuthVersion++;
-    $('#other-income-form').reset();
-    updateOtherIncomeType();
+    resetMovementEdit('income');
     $('#other-income-list').replaceChildren();
     $('#other-income-table').hidden = true;
     $('#other-income-status').textContent = '';
     $('#other-income-retry').hidden = true;
     expensesVersion++;
     expensesAuthVersion++;
-    $('#expenses-form').reset();
+    resetMovementEdit('expense');
     $('#expenses-list').replaceChildren();
     $('#expenses-table').hidden = true;
     $('#expenses-status').textContent = '';
@@ -802,6 +803,80 @@ function updateOtherIncomeType() {
   if (!certificate) form.elements.folio.value = '';
 }
 
+function resetMovementEdit(kind) {
+  const isIncome = kind === 'income';
+  const form = $(isIncome ? '#other-income-form' : '#expenses-form');
+  if (isIncome) editingIncome = null;
+  else editingExpense = null;
+  form.reset();
+  form.querySelector('button[type="submit"]').textContent = isIncome ? 'Guardar ingreso' : 'Guardar egreso';
+  $(isIncome ? '#other-income-cancel' : '#expenses-cancel').hidden = true;
+  if (isIncome) updateOtherIncomeType();
+}
+
+function startMovementEdit(kind, item) {
+  const isIncome = kind === 'income';
+  const form = $(isIncome ? '#other-income-form' : '#expenses-form');
+  if (isIncome) {
+    editingIncome = item;
+    form.elements.tipo.value = item.tipo;
+    updateOtherIncomeType();
+    form.elements.folio.value = item.folio || '';
+  } else {
+    editingExpense = item;
+    form.elements.comprobante.value = item.comprobante;
+  }
+  form.elements.fecha.value = item.fecha;
+  form.elements.descripcion.value = item.descripcion;
+  form.elements.monto.value = item.monto;
+  form.querySelector('button[type="submit"]').textContent = 'Guardar cambios';
+  $(isIncome ? '#other-income-cancel' : '#expenses-cancel').hidden = false;
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+  form.elements.fecha.focus();
+}
+
+function addMovementActions(row, kind, item) {
+  const actions = cell(row, '');
+  const edit = document.createElement('button');
+  edit.type = 'button';
+  edit.className = 'outline';
+  edit.textContent = 'Modificar';
+  edit.setAttribute('aria-label', `Modificar ${kind === 'income' ? 'ingreso' : 'egreso'}: ${item.descripcion}`);
+  edit.addEventListener('click', () => startMovementEdit(kind, item));
+  const remove = document.createElement('button');
+  remove.type = 'button';
+  remove.className = 'danger';
+  remove.textContent = 'Eliminar';
+  remove.setAttribute('aria-label', `Eliminar ${kind === 'income' ? 'ingreso' : 'egreso'}: ${item.descripcion}`);
+  remove.addEventListener('click', async () => {
+    if (!confirm('¿Eliminar este registro? Se retirará del listado y del total.')) return;
+    const isIncome = kind === 'income';
+    const authVersion = isIncome ? otherIncomeAuthVersion : expensesAuthVersion;
+    remove.disabled = true;
+    try {
+      await rpc(isIncome ? 'cuotas_eliminar_otro_ingreso' : 'cuotas_eliminar_egreso',
+        { p_id: item.id, p_revision: item.revision });
+      if (!session || authVersion !== (isIncome ? otherIncomeAuthVersion : expensesAuthVersion)) return;
+      if ((isIncome ? editingIncome : editingExpense)?.id === item.id) resetMovementEdit(kind);
+      showMessage(isIncome ? 'Ingreso eliminado.' : 'Egreso eliminado.');
+      await (isIncome ? loadOtherIncome() : loadExpenses());
+    } catch (error) {
+      if (session && authVersion === (isIncome ? otherIncomeAuthVersion : expensesAuthVersion)) {
+        showMessage(error.code === 'PGRST202'
+          ? 'Para modificar o eliminar, ejecuta supabase/editar_ingresos_egresos.sql en Supabase.'
+          : error.message, true);
+      }
+    } finally {
+      remove.disabled = false;
+    }
+  });
+  if (!Number.isInteger(item.revision)) {
+    edit.disabled = true;
+    remove.disabled = true;
+  }
+  actions.append(edit, remove);
+}
+
 async function loadOtherIncome() {
   if (!session) return;
   const version = ++otherIncomeVersion;
@@ -827,11 +902,12 @@ async function loadOtherIncome() {
       cell(row, income.folio || '—');
       cell(row, income.descripcion);
       cell(row, money.format(income.monto));
+      addMovementActions(row, 'income', income);
       list.append(row);
     }
     const total = incomes.reduce((sum, income) => sum + Number(income.monto), 0);
     $('#other-income-table').hidden = incomes.length === 0;
-    $('#other-income-status').textContent = `${incomes.length} ${incomes.length === 1 ? 'ingreso registrado' : 'ingresos registrados'}. Total: ${money.format(total)}.`;
+    $('#other-income-status').textContent = `${incomes.length} ${incomes.length === 1 ? 'ingreso registrado' : 'ingresos registrados'}. Total: ${money.format(total)}.${incomes.some(item => !Number.isInteger(item.revision)) ? ' Para modificar o eliminar, ejecuta supabase/editar_ingresos_egresos.sql en Supabase.' : ''}`;
   } catch (error) {
     if (!session || version !== otherIncomeVersion) return;
     list.replaceChildren();
@@ -861,11 +937,12 @@ async function loadExpenses() {
       cell(row, expense.comprobante);
       cell(row, expense.descripcion);
       cell(row, money.format(expense.monto));
+      addMovementActions(row, 'expense', expense);
       list.append(row);
     }
     const total = expenses.reduce((sum, expense) => sum + Number(expense.monto), 0);
     $('#expenses-table').hidden = expenses.length === 0;
-    $('#expenses-status').textContent = `${expenses.length} ${expenses.length === 1 ? 'egreso registrado' : 'egresos registrados'}. Total: ${money.format(total)}.`;
+    $('#expenses-status').textContent = `${expenses.length} ${expenses.length === 1 ? 'egreso registrado' : 'egresos registrados'}. Total: ${money.format(total)}.${expenses.some(item => !Number.isInteger(item.revision)) ? ' Para modificar o eliminar, ejecuta supabase/editar_ingresos_egresos.sql en Supabase.' : ''}`;
   } catch (error) {
     if (!session || version !== expensesVersion) return;
     list.replaceChildren();
@@ -1329,26 +1406,32 @@ $('#treasury-menu').addEventListener('click', event => {
 
 $('#open-access').addEventListener('click', () => showView('access'));
 
+$('#expenses-cancel').addEventListener('click', () => resetMovementEdit('expense'));
+$('#other-income-cancel').addEventListener('click', () => resetMovementEdit('income'));
 $('#expenses-retry').addEventListener('click', loadExpenses);
 $('#expenses-form').addEventListener('submit', event => {
   event.preventDefault();
   const form = event.currentTarget;
   withBusy(form, async () => {
     const version = expensesAuthVersion;
+    const selected = editingExpense;
     try {
-      await rpc('cuotas_registrar_egreso', {
+      await rpc(selected ? 'cuotas_modificar_egreso' : 'cuotas_registrar_egreso', {
+        ...(selected ? { p_id: selected.id, p_revision: selected.revision } : {}),
         p_fecha: form.elements.fecha.value,
         p_comprobante: form.elements.comprobante.value.trim(),
         p_descripcion: form.elements.descripcion.value.trim(),
         p_monto: Number(form.elements.monto.value)
       });
     } catch (error) {
-      if (error.code === 'PGRST202') throw new Error('Para habilitar Egresos, ejecuta supabase/egresos.sql en Supabase.');
+      if (error.code === 'PGRST202') throw new Error(selected
+        ? 'Para modificar o eliminar, ejecuta supabase/editar_ingresos_egresos.sql en Supabase.'
+        : 'Para habilitar Egresos, ejecuta supabase/egresos.sql en Supabase.');
       throw error;
     }
     if (!session || version !== expensesAuthVersion) return;
-    form.reset();
-    showMessage('Egreso guardado.');
+    if (editingExpense === selected) resetMovementEdit('expense');
+    showMessage(selected ? 'Egreso modificado.' : 'Egreso guardado.');
     await loadExpenses();
   });
 });
@@ -1362,20 +1445,23 @@ $('#other-income-form').addEventListener('submit', event => {
   const form = event.currentTarget;
   withBusy(form, async () => {
     const version = otherIncomeAuthVersion;
+    const selected = editingIncome;
     try {
-      await rpc('cuotas_registrar_otro_ingreso', {
+      await rpc(selected ? 'cuotas_modificar_otro_ingreso' : 'cuotas_registrar_otro_ingreso', {
+        ...(selected ? { p_id: selected.id, p_revision: selected.revision } : {}),
         p_tipo: form.elements.tipo.value, p_fecha: form.elements.fecha.value,
         p_folio: form.elements.tipo.value === 'certificado_residencia' ? form.elements.folio.value.trim() : null,
         p_descripcion: form.elements.descripcion.value.trim(), p_monto: Number(form.elements.monto.value)
       });
     } catch (error) {
-      if (error.code === 'PGRST202') throw new Error('Para habilitar Otros ingresos, ejecuta supabase/otros_ingresos.sql en Supabase.');
+      if (error.code === 'PGRST202') throw new Error(selected
+        ? 'Para modificar o eliminar, ejecuta supabase/editar_ingresos_egresos.sql en Supabase.'
+        : 'Para habilitar Otros ingresos, ejecuta supabase/otros_ingresos.sql en Supabase.');
       throw error;
     }
     if (!session || version !== otherIncomeAuthVersion) return;
-    form.reset();
-    updateOtherIncomeType();
-    showMessage('Ingreso guardado.');
+    if (editingIncome === selected) resetMovementEdit('income');
+    showMessage(selected ? 'Ingreso modificado.' : 'Ingreso guardado.');
     await loadOtherIncome();
   });
 });

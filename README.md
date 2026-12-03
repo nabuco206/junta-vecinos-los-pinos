@@ -46,6 +46,8 @@ las funciones correspondientes.
     único. También debe ejecutarse en instalaciones existentes; no cambia datos.
    Para habilitar **Otros ingresos**, ejecuta `supabase/otros_ingresos.sql`
    después de `cuotas.sql`. Para **Egresos**, ejecuta `supabase/egresos.sql`.
+   Para modificar o eliminar registros de ambos, ejecuta después
+   `supabase/editar_ingresos_egresos.sql`.
 12. Abre la página publicada e inicia sesión con ese usuario. Configura la cuota
    mensual para cada año necesario, registra los vecinos con su mes de inicio
    y registra los pagos.
@@ -127,6 +129,8 @@ a todos.
   independientes de las cuotas y no modifican pagos ni deuda de los socios.
 - **Egresos** registra fecha, número de comprobante, descripción y monto. Su
   listado y total son independientes de las cuotas y de los ingresos.
+  Ambos listados permiten modificar y eliminar con confirmación; los registros
+  eliminados quedan fuera de los totales y se conserva una auditoría privada.
 - **Comprobantes** lista los pagos con número de comprobante, incluidos los
   anulados y los números repetidos, y permite descargar el listado en Excel.
   Los encabezados permiten ordenar el listado y el Excel seguirá ese orden.

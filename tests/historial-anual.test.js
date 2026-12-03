@@ -340,9 +340,15 @@ function setup() {
   const otherIncomeForm = document.querySelector('#other-income-form');
   otherIncomeForm.elements = { tipo: { value: '' }, fecha: { value: '' }, folio: { value: '' }, descripcion: { value: '' }, monto: { value: '' } };
   otherIncomeForm.reset = () => { for (const field of Object.values(otherIncomeForm.elements)) field.value = ''; };
+  otherIncomeForm.querySelector = () => new Element();
+  otherIncomeForm.scrollIntoView = () => {};
+  otherIncomeForm.elements.fecha.focus = () => {};
   const expensesForm = document.querySelector('#expenses-form');
   expensesForm.elements = { fecha: { value: '' }, comprobante: { value: '' }, descripcion: { value: '' }, monto: { value: '' } };
   expensesForm.reset = () => { for (const field of Object.values(expensesForm.elements)) field.value = ''; };
+  expensesForm.querySelector = () => new Element();
+  expensesForm.scrollIntoView = () => {};
+  expensesForm.elements.fecha.focus = () => {};
   const context = createContext({ document, Option: Element, setTimeout, clearTimeout });
   runInContext(readFileSync(new URL('../vista-cuotas.js', import.meta.url), 'utf8'), context);
   runInContext(readFileSync(new URL('../app.js', import.meta.url), 'utf8'), context);
@@ -358,8 +364,8 @@ test('registra egresos con comprobante y muestra lista y total', async () => {
   app.context.mockRpc = async (name, args) => {
     calls.push({ name, args });
     if (name === 'cuotas_listar_egresos') return [
-      { fecha: '2026-02-02', comprobante: 'AB-2', descripcion: 'Servicio', monto: 10000 },
-      { fecha: '2026-01-03', comprobante: '001', descripcion: 'Material', monto: 5000 }
+      { id: 2, revision: 1, fecha: '2026-02-02', comprobante: 'AB-2', descripcion: 'Servicio', monto: 10000 },
+      { id: 1, revision: 1, fecha: '2026-01-03', comprobante: '001', descripcion: 'Material', monto: 5000 }
     ];
   };
   app.context.mockBusy = (_form, operation) => { app.context.savePromise = operation(); };
@@ -376,8 +382,8 @@ test('registra egresos con comprobante y muestra lista y total', async () => {
   assert.equal(calls[0].args.p_monto, 5000);
   assert.equal(app.document.querySelector('#expenses-status').textContent, '2 egresos registrados. Total: $15.000.');
   assert.deepEqual(app.document.querySelector('#expenses-list').children.map(row => row.children.map(cell => cell.textContent)), [
-    ['02/02/2026', 'AB-2', 'Servicio', '$10.000'],
-    ['03/01/2026', '001', 'Material', '$5.000']
+    ['02/02/2026', 'AB-2', 'Servicio', '$10.000', ''],
+    ['03/01/2026', '001', 'Material', '$5.000', '']
   ]);
 });
 
@@ -397,6 +403,44 @@ test('egresos informa errores y descarta cargas antiguas', async () => {
   assert.equal(app.document.querySelector('#expenses-retry').hidden, false);
 });
 
+for (const kind of ['income', 'expense']) {
+  test(`permite modificar y confirmar eliminación de ${kind}`, async () => {
+    const app = setup();
+    const income = kind === 'income';
+    const form = app.document.querySelector(income ? '#other-income-form' : '#expenses-form');
+    const list = app.document.querySelector(income ? '#other-income-list' : '#expenses-list');
+    const item = income
+      ? { id: 8, revision: 3, tipo: 'certificado_residencia', fecha: '2026-01-03', folio: '001', descripcion: 'Original', monto: 1000 }
+      : { id: 9, revision: 2, fecha: '2026-01-03', comprobante: '001', descripcion: 'Original', monto: 1000 };
+    const calls = [];
+    app.context.mockRpc = async (name, args) => {
+      calls.push({ name, args });
+      if (name.startsWith('cuotas_listar_')) return [item];
+    };
+    app.context.mockBusy = (_form, operation) => { app.context.savePromise = operation(); };
+    app.context.confirm = () => false;
+    runInContext('session = {}; rpc = mockRpc; withBusy = mockBusy', app.context);
+    await runInContext(income ? 'loadOtherIncome()' : 'loadExpenses()', app.context);
+    const actions = list.children[0].children.at(-1).children;
+    actions[0].listeners.click();
+    assert.equal(form.elements.descripcion.value, 'Original');
+    form.elements.descripcion.value = 'Corregido';
+    form.listeners.submit({ preventDefault() {}, currentTarget: form });
+    await app.context.savePromise;
+    assert.equal(calls[1].name, income ? 'cuotas_modificar_otro_ingreso' : 'cuotas_modificar_egreso');
+    assert.equal(calls[1].args.p_id, item.id);
+    assert.equal(calls[1].args.p_revision, item.revision);
+    assert.equal(calls[1].args.p_descripcion, 'Corregido');
+    const newActions = list.children[0].children.at(-1).children;
+    await newActions[1].listeners.click();
+    assert.equal(calls.length, 3);
+    app.context.confirm = () => true;
+    await newActions[1].listeners.click();
+    assert.equal(calls[3].name, income ? 'cuotas_eliminar_otro_ingreso' : 'cuotas_eliminar_egreso');
+    assert.equal(calls[3].args.p_revision, item.revision);
+  });
+}
+
 test('registra los dos tipos de ingreso y muestra la lista separada', async () => {
   const app = setup();
   const form = app.document.querySelector('#other-income-form');
@@ -404,9 +448,9 @@ test('registra los dos tipos de ingreso y muestra la lista separada', async () =
   app.context.mockRpc = async (name, args) => {
     calls.push({ name, args });
     if (name === 'cuotas_listar_otros_ingresos') return [
-      { fecha: '2026-03-01', tipo: 'interes_libreta_ahorro', folio: null, descripcion: 'Interés', monto: 1234 },
-      { fecha: '2026-02-02', tipo: 'fondo_concursable', folio: null, descripcion: 'Proyecto', monto: 100000 },
-      { fecha: '2026-01-03', tipo: 'certificado_residencia', folio: '001', descripcion: 'Certificado', monto: 5000 }
+      { id: 3, revision: 1, fecha: '2026-03-01', tipo: 'interes_libreta_ahorro', folio: null, descripcion: 'Interés', monto: 1234 },
+      { id: 2, revision: 1, fecha: '2026-02-02', tipo: 'fondo_concursable', folio: null, descripcion: 'Proyecto', monto: 100000 },
+      { id: 1, revision: 1, fecha: '2026-01-03', tipo: 'certificado_residencia', folio: '001', descripcion: 'Certificado', monto: 5000 }
     ];
   };
   app.context.mockBusy = (_form, operation) => { app.context.savePromise = operation(); };
@@ -425,9 +469,9 @@ test('registra los dos tipos de ingreso y muestra la lista separada', async () =
   assert.equal(calls[0].args.p_descripcion, 'Certificado');
   assert.equal(app.document.querySelector('#other-income-status').textContent, '3 ingresos registrados. Total: $106.234.');
   assert.deepEqual(app.document.querySelector('#other-income-list').children.map(row => row.children.map(cell => cell.textContent)), [
-    ['01/03/2026', 'Interés Libreta ahorro', '—', 'Interés', '$1.234'],
-    ['02/02/2026', 'Fondo Concursable', '—', 'Proyecto', '$100.000'],
-    ['03/01/2026', 'Certificado de residencia', '001', 'Certificado', '$5.000']
+    ['01/03/2026', 'Interés Libreta ahorro', '—', 'Interés', '$1.234', ''],
+    ['02/02/2026', 'Fondo Concursable', '—', 'Proyecto', '$100.000', ''],
+    ['03/01/2026', 'Certificado de residencia', '001', 'Certificado', '$5.000', '']
   ]);
   form.elements.tipo.value = 'fondo_concursable';
   form.elements.folio.value = 'irrelevante';

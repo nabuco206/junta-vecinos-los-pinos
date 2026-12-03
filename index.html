@@ -257,12 +257,13 @@
             <label>Descripción<input name="descripcion" type="text" maxlength="500" required></label>
             <label>Monto en pesos<input name="monto" type="number" min="1" max="1000000000" step="1" required></label>
             <button type="submit">Guardar ingreso</button>
+            <button type="button" id="other-income-cancel" class="outline" hidden>Cancelar modificación</button>
           </form>
           <h3>Ingresos registrados</h3>
           <p id="other-income-status" aria-live="polite"></p>
           <div class="table-wrap">
             <table id="other-income-table" hidden>
-              <thead><tr><th>Fecha</th><th>Tipo</th><th>Folio</th><th>Descripción</th><th>Monto</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Tipo</th><th>Folio</th><th>Descripción</th><th>Monto</th><th>Acciones</th></tr></thead>
               <tbody id="other-income-list"></tbody>
             </table>
           </div>
@@ -279,12 +280,13 @@
             <label>Descripción<input name="descripcion" type="text" maxlength="500" required></label>
             <label>Monto en pesos<input name="monto" type="number" min="1" max="1000000000" step="1" required></label>
             <button type="submit">Guardar egreso</button>
+            <button type="button" id="expenses-cancel" class="outline" hidden>Cancelar modificación</button>
           </form>
           <h3>Egresos registrados</h3>
           <p id="expenses-status" aria-live="polite"></p>
           <div class="table-wrap">
             <table id="expenses-table" hidden>
-              <thead><tr><th>Fecha</th><th>Comprobante</th><th>Descripción</th><th>Monto</th></tr></thead>
+              <thead><tr><th>Fecha</th><th>Comprobante</th><th>Descripción</th><th>Monto</th><th>Acciones</th></tr></thead>
               <tbody id="expenses-list"></tbody>
             </table>
           </div>

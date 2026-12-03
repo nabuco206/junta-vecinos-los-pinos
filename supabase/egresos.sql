@@ -10,6 +10,8 @@ create table if not exists cuotas_privado.egresos (
   creado_por uuid not null references auth.users(id),
   creado_en timestamptz not null default now()
 );
+alter table cuotas_privado.egresos add column if not exists revision integer not null default 1;
+alter table cuotas_privado.egresos add column if not exists eliminado_en timestamptz;
 revoke all on table cuotas_privado.egresos from public, anon, authenticated;
 revoke all on sequence cuotas_privado.egresos_id_seq from public, anon, authenticated;
 
@@ -35,10 +37,10 @@ begin
   perform cuotas_privado.verificar_acceso();
   return coalesce((
     select jsonb_agg(jsonb_build_object(
-      'id', id, 'fecha', fecha, 'comprobante', comprobante,
+      'id', id, 'revision', revision, 'fecha', fecha, 'comprobante', comprobante,
       'descripcion', descripcion, 'monto', monto
     ) order by fecha desc, id desc)
-    from cuotas_privado.egresos
+    from cuotas_privado.egresos where eliminado_en is null
   ), '[]'::jsonb);
 end;
 $$;
