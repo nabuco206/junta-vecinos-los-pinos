@@ -469,9 +469,9 @@ test('registra los dos tipos de ingreso y muestra la lista separada', async () =
   assert.equal(calls[0].args.p_descripcion, 'Certificado');
   assert.equal(app.document.querySelector('#other-income-status').textContent, '3 ingresos registrados. Total: $106.234.');
   assert.deepEqual(app.document.querySelector('#other-income-list').children.map(row => row.children.map(cell => cell.textContent)), [
-    ['01/03/2026', 'Interés Libreta ahorro', '—', 'Interés', '$1.234', ''],
-    ['02/02/2026', 'Fondo Concursable', '—', 'Proyecto', '$100.000', ''],
-    ['03/01/2026', 'Certificado de residencia', '001', 'Certificado', '$5.000', '']
+    ['01/03/2026', 'Interés Libreta ahorro', '—', 'Interés', '$1.234', 'Vigente', ''],
+    ['02/02/2026', 'Fondo Concursable', '—', 'Proyecto', '$100.000', 'Vigente', ''],
+    ['03/01/2026', 'Certificado de residencia', '001', 'Certificado', '$5.000', 'Vigente', '']
   ]);
   form.elements.tipo.value = 'fondo_concursable';
   form.elements.folio.value = 'irrelevante';
@@ -493,6 +493,41 @@ test('registra los dos tipos de ingreso y muestra la lista separada', async () =
   await app.context.savePromise;
   assert.equal(calls[4].args.p_tipo, 'interes_libreta_ahorro');
   assert.equal(calls[4].args.p_folio, null);
+});
+
+test('registra y muestra un certificado nulo sin sumar ingresos', async () => {
+  const app = setup();
+  const form = app.document.querySelector('#other-income-form');
+  const calls = [];
+  app.context.mockRpc = async (name, args) => {
+    calls.push({ name, args });
+    if (name === 'cuotas_listar_otros_ingresos') return [
+      { id: 1, revision: 1, fecha: '2026-01-03', tipo: 'certificado_residencia', folio: '001', descripcion: 'Nulo', monto: 0 }
+    ];
+  };
+  app.context.mockBusy = (_form, operation) => { app.context.savePromise = operation(); };
+  runInContext('session = {}; rpc = mockRpc; withBusy = mockBusy', app.context);
+  form.elements.tipo.value = 'certificado_residencia';
+  form.listeners.change({ target: { name: 'tipo' } });
+  assert.equal(form.elements.monto.min, '0');
+  form.elements.fecha.value = '2026-01-03';
+  form.elements.folio.value = '001';
+  form.elements.descripcion.value = 'Nulo';
+  form.elements.monto.value = '0';
+  form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  await app.context.savePromise;
+  assert.equal(calls[0].args.p_monto, 0);
+  assert.equal(app.document.querySelector('#other-income-list').children[0].children[5].textContent, 'Nulo');
+  assert.equal(app.document.querySelector('#other-income-status').textContent, '1 ingreso registrado. Total: $0.');
+  app.document.querySelector('#other-income-list').children[0].children.at(-1).children[0].listeners.click();
+  assert.equal(form.elements.monto.value, 0);
+  form.listeners.submit({ preventDefault() {}, currentTarget: form });
+  await app.context.savePromise;
+  assert.equal(calls[2].name, 'cuotas_modificar_otro_ingreso');
+  assert.equal(calls[2].args.p_monto, 0);
+  form.elements.tipo.value = 'fondo_concursable';
+  form.listeners.change({ target: { name: 'tipo' } });
+  assert.equal(form.elements.monto.min, '1');
 });
 
 test('otros ingresos informa errores y descarta cargas antiguas', async () => {

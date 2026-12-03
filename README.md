@@ -127,6 +127,10 @@ a todos.
   Ejecuta nuevamente `supabase/otros_ingresos.sql` para habilitar el nuevo tipo
   en instalaciones existentes. El listado y su total son
   independientes de las cuotas y no modifican pagos ni deuda de los socios.
+  Los certificados con monto cero se muestran como nulos; no suman al total.
+  Para habilitarlo en instalaciones existentes, ejecuta `otros_ingresos.sql`
+  y luego `editar_ingresos_egresos.sql`. Este último requiere que también se
+  haya ejecutado `egresos.sql`.
 - **Egresos** registra fecha, número de comprobante, descripción y monto. Su
   listado y total son independientes de las cuotas y de los ingresos.
   Ambos listados permiten modificar y eliminar con confirmación; los registros

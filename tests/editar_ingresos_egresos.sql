@@ -65,7 +65,29 @@ begin
   end;
 end;
 $$;
-select public.cuotas_eliminar_otro_ingreso(1, 2);
+select public.cuotas_modificar_otro_ingreso(1, 2, 'certificado_residencia', '2026-02-01', '001', 'Nulo', 0);
+do $$
+begin
+  if (public.cuotas_listar_otros_ingresos()->0->>'monto')::integer <> 0 then
+    raise exception 'No se guardó el certificado nulo';
+  end if;
+  begin
+    perform public.cuotas_modificar_otro_ingreso(1, 3, 'fondo_concursable', '2026-02-01', null, 'Fondo', 0);
+    raise exception 'Se aceptó un fondo con monto cero';
+  exception when raise_exception then
+    if sqlerrm <> 'Completa los datos del ingreso correctamente' then raise; end if;
+  end;
+end;
+$$;
+select public.cuotas_modificar_otro_ingreso(1, 3, 'certificado_residencia', '2026-02-01', '001', 'Corregido', 2000);
+do $$
+begin
+  if (public.cuotas_listar_otros_ingresos()->0->>'monto')::integer <> 2000 then
+    raise exception 'No se restauró el monto del certificado';
+  end if;
+end;
+$$;
+select public.cuotas_eliminar_otro_ingreso(1, 4);
 select public.cuotas_eliminar_egreso(1, 2);
 do $$
 begin
@@ -84,9 +106,11 @@ $$;
 reset role;
 do $$
 begin
-  if (select count(*) from cuotas_privado.cambios_movimientos) <> 4
+  if (select count(*) from cuotas_privado.cambios_movimientos) <> 6
     or not exists (select 1 from cuotas_privado.cambios_movimientos where clase = 'ingreso'
       and accion = 'modificar' and antes->>'monto' = '1000' and despues->>'monto' = '3000')
+    or not exists (select 1 from cuotas_privado.cambios_movimientos where clase = 'ingreso'
+      and accion = 'modificar' and antes->>'monto' = '0' and despues->>'monto' = '2000')
     or not exists (select 1 from cuotas_privado.egresos where id = 1 and eliminado_en is not null) then
     raise exception 'No se conservó la auditoría';
   end if;

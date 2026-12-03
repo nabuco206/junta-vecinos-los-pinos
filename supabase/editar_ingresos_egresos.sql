@@ -53,7 +53,8 @@ begin
   if p_tipo is null or p_tipo not in ('certificado_residencia', 'fondo_concursable', 'interes_libreta_ahorro')
     or p_fecha is null or p_fecha not between date '2000-01-01' and date '2100-12-31'
     or p_descripcion is null or length(btrim(p_descripcion)) not between 1 and 500
-    or p_monto is null or p_monto not between 1 and 1000000000
+    or p_monto is null or p_monto not between 0 and 1000000000
+    or (p_monto = 0 and p_tipo <> 'certificado_residencia')
     or (p_tipo = 'certificado_residencia' and (v_folio is null or length(v_folio) > 30))
     or (p_tipo in ('fondo_concursable', 'interes_libreta_ahorro') and v_folio is not null) then
     raise exception 'Completa los datos del ingreso correctamente';

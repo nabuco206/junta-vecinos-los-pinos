@@ -800,6 +800,7 @@ function updateOtherIncomeType() {
   $('#other-income-folio-label').hidden = !certificate;
   form.elements.folio.disabled = !certificate;
   form.elements.folio.required = certificate;
+  form.elements.monto.min = certificate ? '0' : '1';
   if (!certificate) form.elements.folio.value = '';
 }
 
@@ -902,6 +903,7 @@ async function loadOtherIncome() {
       cell(row, income.folio || '—');
       cell(row, income.descripcion);
       cell(row, money.format(income.monto));
+      cell(row, income.tipo === 'certificado_residencia' && Number(income.monto) === 0 ? 'Nulo' : 'Vigente');
       addMovementActions(row, 'income', income);
       list.append(row);
     }
