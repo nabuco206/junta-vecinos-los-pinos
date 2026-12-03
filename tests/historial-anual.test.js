@@ -463,7 +463,7 @@ test('ordena ingresos por fecha, tipo, folio, descripción, monto y estado', asy
   runInContext('session = {}; rpc = mockRpc', app.context);
   await runInContext('loadOtherIncome()', app.context);
   const list = app.document.querySelector('#other-income-list');
-  const order = () => list.children.map(row => row.children[3].textContent);
+  const order = () => list.children.map(row => row.children[4].textContent);
   const click = key => app.document.querySelector('#other-income-sort-headers').listeners.click({
     target: { closest: () => ({ dataset: { movementSort: key } }) }
   });
@@ -492,6 +492,72 @@ test('ordena ingresos por fecha, tipo, folio, descripción, monto y estado', asy
   assert.equal(calls, 1);
   await runInContext('loadOtherIncome()', app.context);
   assert.deepEqual(order(), ['Árbol', 'Mesa', 'Zeta']);
+});
+
+test('pagina y enumera ingresos ordenados, ajustando la página al eliminar', async () => {
+  const app = setup();
+  let rows = Array.from({ length: 41 }, (_, index) => ({
+    id: index + 1, revision: 1, fecha: '2026-01-01', tipo: 'certificado_residencia',
+    folio: String(index + 1), descripcion: `Ingreso ${index + 1}`, monto: index + 1
+  }));
+  const calls = [];
+  app.context.mockRpc = async (name, args) => {
+    calls.push(name);
+    if (name === 'cuotas_listar_otros_ingresos') return rows;
+    if (name === 'cuotas_eliminar_otro_ingreso') rows = rows.filter(row => row.id !== args.p_id);
+  };
+  app.context.confirm = () => true;
+  runInContext('session = {}; rpc = mockRpc', app.context);
+  await runInContext('loadOtherIncome()', app.context);
+  const list = app.document.querySelector('#other-income-list');
+  const previous = app.document.querySelector('#other-income-previous');
+  const next = app.document.querySelector('#other-income-next');
+  const page = app.document.querySelector('#other-income-page-status');
+  assert.equal(app.document.querySelector('#other-income-pagination').hidden, false);
+  assert.equal(list.children.length, 20);
+  assert.equal(list.children[0].children[0].textContent, '1');
+  assert.equal(list.children[19].children[0].textContent, '20');
+  assert.equal(page.textContent, 'Página 1 de 3 · Ingresos 1–20 de 41');
+  assert.equal(previous.disabled, true);
+  assert.equal(next.disabled, false);
+  assert.equal(app.document.querySelector('#other-income-status').textContent, '41 ingresos registrados. Total: $861.');
+  next.listeners.click();
+  assert.equal(list.children.length, 20);
+  assert.equal(list.children[0].children[0].textContent, '21');
+  assert.equal(list.children[0].children[4].textContent, 'Ingreso 21');
+  assert.equal(previous.disabled, false);
+  next.listeners.click();
+  assert.equal(list.children.length, 1);
+  assert.equal(list.children[0].children[0].textContent, '41');
+  assert.equal(next.disabled, true);
+  assert.equal(page.textContent, 'Página 3 de 3 · Ingresos 41–41 de 41');
+  assert.deepEqual(calls, ['cuotas_listar_otros_ingresos']);
+  list.children[0].children.at(-1).children[0].listeners.click();
+  assert.equal(app.document.querySelector('#other-income-form').elements.folio.value, '41');
+  await list.children[0].children.at(-1).children[1].listeners.click();
+  assert.equal(page.textContent, 'Página 2 de 2 · Ingresos 21–40 de 40');
+  assert.equal(list.children.length, 20);
+  assert.equal(next.disabled, true);
+  assert.equal(app.document.querySelector('#other-income-status').textContent, '40 ingresos registrados. Total: $820.');
+  app.document.querySelector('#other-income-sort-headers').listeners.click({
+    target: { closest: () => ({ dataset: { movementSort: 'monto' } }) }
+  });
+  assert.equal(page.textContent, 'Página 1 de 2 · Ingresos 1–20 de 40');
+  assert.equal(list.children[0].children[4].textContent, 'Ingreso 1');
+  app.document.querySelector('#other-income-sort-headers').listeners.click({
+    target: { closest: () => ({ dataset: { movementSort: 'monto' } }) }
+  });
+  assert.equal(list.children[0].children[4].textContent, 'Ingreso 40');
+  next.listeners.click();
+  assert.equal(list.children[0].children[0].textContent, '21');
+  assert.equal(list.children[0].children[4].textContent, 'Ingreso 20');
+  previous.listeners.click();
+  assert.equal(page.textContent, 'Página 1 de 2 · Ingresos 1–20 de 40');
+  rows = [];
+  await runInContext('loadOtherIncome()', app.context);
+  assert.equal(list.children.length, 0);
+  assert.equal(app.document.querySelector('#other-income-pagination').hidden, true);
+  assert.equal(app.document.querySelector('#other-income-status').textContent, '0 ingresos registrados. Total: $0.');
 });
 
 for (const kind of ['income', 'expense']) {
@@ -560,9 +626,9 @@ test('registra los dos tipos de ingreso y muestra la lista separada', async () =
   assert.equal(calls[0].args.p_descripcion, 'Certificado');
   assert.equal(app.document.querySelector('#other-income-status').textContent, '3 ingresos registrados. Total: $106.234.');
   assert.deepEqual(app.document.querySelector('#other-income-list').children.map(row => row.children.map(cell => cell.textContent)), [
-    ['01/03/2026', 'Interés Libreta ahorro', '—', 'Interés', '$1.234', 'Vigente', ''],
-    ['02/02/2026', 'Fondo Concursable', '—', 'Proyecto', '$100.000', 'Vigente', ''],
-    ['03/01/2026', 'Certificado de residencia', '001', 'Certificado', '$5.000', 'Vigente', '']
+    ['1', '01/03/2026', 'Interés Libreta ahorro', '—', 'Interés', '$1.234', 'Vigente', ''],
+    ['2', '02/02/2026', 'Fondo Concursable', '—', 'Proyecto', '$100.000', 'Vigente', ''],
+    ['3', '03/01/2026', 'Certificado de residencia', '001', 'Certificado', '$5.000', 'Vigente', '']
   ]);
   form.elements.tipo.value = 'fondo_concursable';
   form.elements.folio.value = 'irrelevante';
@@ -608,7 +674,7 @@ test('registra y muestra un certificado nulo sin sumar ingresos', async () => {
   form.listeners.submit({ preventDefault() {}, currentTarget: form });
   await app.context.savePromise;
   assert.equal(calls[0].args.p_monto, 0);
-  assert.equal(app.document.querySelector('#other-income-list').children[0].children[5].textContent, 'Nulo');
+  assert.equal(app.document.querySelector('#other-income-list').children[0].children[6].textContent, 'Nulo');
   assert.equal(app.document.querySelector('#other-income-status').textContent, '1 ingreso registrado. Total: $0.');
   app.document.querySelector('#other-income-list').children[0].children.at(-1).children[0].listeners.click();
   assert.equal(form.elements.monto.value, 0);

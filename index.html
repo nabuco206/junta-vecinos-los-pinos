@@ -265,6 +265,7 @@
           <div class="table-wrap">
             <table id="other-income-table" hidden>
               <thead><tr id="other-income-sort-headers">
+                <th scope="col" title="Posición según el orden actual">N.º</th>
                 <th scope="col" aria-sort="descending"><button type="button" class="table-sort" data-movement-sort="fecha">Fecha</button></th>
                 <th scope="col" aria-sort="none"><button type="button" class="table-sort" data-movement-sort="tipo">Tipo</button></th>
                 <th scope="col" aria-sort="none"><button type="button" class="table-sort" data-movement-sort="folio">Folio</button></th>
@@ -275,6 +276,13 @@
               </tr></thead>
               <tbody id="other-income-list"></tbody>
             </table>
+          </div>
+          <div id="other-income-pagination" hidden>
+            <nav aria-label="Páginas de ingresos">
+              <button type="button" id="other-income-previous" class="outline">Anterior</button>
+              <span id="other-income-page-status" aria-live="polite"></span>
+              <button type="button" id="other-income-next" class="outline">Siguiente</button>
+            </nav>
           </div>
           <button type="button" id="other-income-retry" class="outline" hidden>Volver a cargar</button>
         </section>

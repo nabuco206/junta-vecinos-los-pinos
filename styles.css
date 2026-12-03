@@ -78,6 +78,9 @@ th, td { padding: 10px; border-bottom: 1px solid #e1e7f0; white-space: nowrap; }
 th[aria-sort="ascending"] .table-sort::after { content: ' ▲'; }
 th[aria-sort="descending"] .table-sort::after { content: ' ▼'; }
 .table-sort:hover { background: transparent; color: #174bbd; text-decoration: underline; }
+#other-income-pagination { margin-top: 16px; }
+#other-income-pagination nav { flex-wrap: wrap; gap: 12px; }
+#other-income-pagination button:disabled { cursor: default; }
 .history-table, .history-table tbody { display: block; }
 .history-table thead { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
 .history-table tr { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 12px; padding: 14px 0; border-bottom: 1px solid #e1e7f0; }

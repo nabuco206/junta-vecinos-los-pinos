@@ -34,6 +34,8 @@ let expensesVersion = 0;
 let expensesAuthVersion = 0;
 let otherIncomes = null;
 let expenses = null;
+let incomePage = 1;
+const incomePageSize = 20;
 let incomeSort = { key: 'fecha', direction: 'desc' };
 let expenseSort = { key: 'fecha', direction: 'desc' };
 let editingIncome = null;
@@ -105,9 +107,12 @@ function setAuthenticated(authenticated) {
     otherIncomeVersion++;
     otherIncomeAuthVersion++;
     otherIncomes = null;
+    incomePage = 1;
     resetMovementEdit('income');
     $('#other-income-list').replaceChildren();
     $('#other-income-table').hidden = true;
+    $('#other-income-pagination').hidden = true;
+    $('#other-income-page-status').textContent = '';
     $('#other-income-status').textContent = '';
     $('#other-income-retry').hidden = true;
     expensesVersion++;
@@ -910,9 +915,24 @@ function renderMovements(kind) {
     if (left == null || right == null) return left == null ? (right == null ? 0 : 1) : -1;
     return (sort.key === 'monto' ? Number(left) - Number(right) : collator.compare(left, right)) * multiplier;
   });
+  let start = 0;
+  let visible = sorted;
+  if (isIncome) {
+    const pages = Math.ceil(sorted.length / incomePageSize);
+    incomePage = Math.min(incomePage, Math.max(1, pages));
+    start = (incomePage - 1) * incomePageSize;
+    visible = sorted.slice(start, start + incomePageSize);
+    $('#other-income-pagination').hidden = pages === 0;
+    $('#other-income-page-status').textContent = pages
+      ? `Página ${incomePage} de ${pages} · Ingresos ${start + 1}–${start + visible.length} de ${sorted.length}`
+      : '';
+    $('#other-income-previous').disabled = incomePage === 1;
+    $('#other-income-next').disabled = incomePage >= pages;
+  }
   list.replaceChildren();
-  for (const item of sorted) {
+  for (const [index, item] of visible.entries()) {
     const row = document.createElement('tr');
+    if (isIncome) cell(row, String(start + index + 1));
     cell(row, item.fecha.split('-').reverse().join('/'));
     if (isIncome) {
       cell(row, incomeTypes[item.tipo]);
@@ -940,6 +960,7 @@ function sortMovementsBy(kind, key) {
     sort.key = key;
     sort.direction = 'asc';
   }
+  if (kind === 'income') incomePage = 1;
   renderMovements(kind);
 }
 
@@ -950,6 +971,7 @@ async function loadOtherIncome() {
   otherIncomes = null;
   list.replaceChildren();
   $('#other-income-table').hidden = true;
+  $('#other-income-pagination').hidden = true;
   $('#other-income-retry').hidden = true;
   $('#other-income-status').textContent = 'Cargando ingresos…';
   try {
@@ -969,6 +991,7 @@ async function loadOtherIncome() {
     otherIncomes = null;
     list.replaceChildren();
     $('#other-income-table').hidden = true;
+    $('#other-income-pagination').hidden = true;
     $('#other-income-status').textContent = error.code === 'PGRST202'
       ? 'Para habilitar Otros ingresos, ejecuta supabase/otros_ingresos.sql en Supabase.'
       : `No se pudieron cargar los ingresos: ${error.message}`;
@@ -1463,6 +1486,18 @@ $('#other-income-cancel').addEventListener('click', () => resetMovementEdit('inc
 $('#other-income-sort-headers').addEventListener('click', event => {
   const button = event.target.closest('[data-movement-sort]');
   if (button) sortMovementsBy('income', button.dataset.movementSort);
+});
+$('#other-income-previous').addEventListener('click', () => {
+  if (otherIncomes && incomePage > 1) {
+    incomePage--;
+    renderMovements('income');
+  }
+});
+$('#other-income-next').addEventListener('click', () => {
+  if (otherIncomes && incomePage * incomePageSize < otherIncomes.length) {
+    incomePage++;
+    renderMovements('income');
+  }
 });
 $('#expenses-sort-headers').addEventListener('click', event => {
   const button = event.target.closest('[data-movement-sort]');

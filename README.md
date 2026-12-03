@@ -128,6 +128,8 @@ a todos.
   en instalaciones existentes. El listado y su total son
   independientes de las cuotas y no modifican pagos ni deuda de los socios.
   Los certificados con monto cero se muestran como nulos; no suman al total.
+  Los ingresos se muestran en páginas de 20; el número de cada fila indica
+  su posición en el orden actual, no su identificador.
   Para habilitarlo en instalaciones existentes, ejecuta `otros_ingresos.sql`
   y luego `editar_ingresos_egresos.sql`. Este último requiere que también se
   haya ejecutado `egresos.sql`.
