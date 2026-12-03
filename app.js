@@ -32,6 +32,10 @@ let otherIncomeVersion = 0;
 let otherIncomeAuthVersion = 0;
 let expensesVersion = 0;
 let expensesAuthVersion = 0;
+let otherIncomes = null;
+let expenses = null;
+let incomeSort = { key: 'fecha', direction: 'desc' };
+let expenseSort = { key: 'fecha', direction: 'desc' };
 let editingIncome = null;
 let editingExpense = null;
 let paymentEditVersion = 0;
@@ -100,6 +104,7 @@ function setAuthenticated(authenticated) {
     $('#fee-list-status').textContent = '';
     otherIncomeVersion++;
     otherIncomeAuthVersion++;
+    otherIncomes = null;
     resetMovementEdit('income');
     $('#other-income-list').replaceChildren();
     $('#other-income-table').hidden = true;
@@ -107,6 +112,7 @@ function setAuthenticated(authenticated) {
     $('#other-income-retry').hidden = true;
     expensesVersion++;
     expensesAuthVersion++;
+    expenses = null;
     resetMovementEdit('expense');
     $('#expenses-list').replaceChildren();
     $('#expenses-table').hidden = true;
@@ -878,10 +884,70 @@ function addMovementActions(row, kind, item) {
   actions.append(edit, remove);
 }
 
+const incomeTypes = {
+  certificado_residencia: 'Certificado de residencia',
+  fondo_concursable: 'Fondo Concursable',
+  interes_libreta_ahorro: 'Interés Libreta ahorro'
+};
+
+function incomeStatus(income) {
+  return income.tipo === 'certificado_residencia' && Number(income.monto) === 0 ? 'Nulo' : 'Vigente';
+}
+
+function renderMovements(kind) {
+  const isIncome = kind === 'income';
+  const items = isIncome ? otherIncomes : expenses;
+  if (!items) return;
+  const sort = isIncome ? incomeSort : expenseSort;
+  const list = $(isIncome ? '#other-income-list' : '#expenses-list');
+  const collator = new Intl.Collator('es-CL', { numeric: true, sensitivity: 'base' });
+  const value = item => sort.key === 'tipo' ? incomeTypes[item.tipo]
+    : sort.key === 'estado' ? incomeStatus(item) : item[sort.key];
+  const multiplier = sort.direction === 'desc' ? -1 : 1;
+  const sorted = [...items].sort((a, b) => {
+    const left = value(a);
+    const right = value(b);
+    if (left == null || right == null) return left == null ? (right == null ? 0 : 1) : -1;
+    return (sort.key === 'monto' ? Number(left) - Number(right) : collator.compare(left, right)) * multiplier;
+  });
+  list.replaceChildren();
+  for (const item of sorted) {
+    const row = document.createElement('tr');
+    cell(row, item.fecha.split('-').reverse().join('/'));
+    if (isIncome) {
+      cell(row, incomeTypes[item.tipo]);
+      cell(row, item.folio || '—');
+    } else {
+      cell(row, item.comprobante);
+    }
+    cell(row, item.descripcion);
+    cell(row, money.format(item.monto));
+    if (isIncome) cell(row, incomeStatus(item));
+    addMovementActions(row, kind, item);
+    list.append(row);
+  }
+  const headers = isIncome ? '#other-income-sort-headers' : '#expenses-sort-headers';
+  for (const header of document.querySelectorAll(`${headers} th[aria-sort]`)) {
+    const active = header.querySelector('[data-movement-sort]').dataset.movementSort === sort.key;
+    header.setAttribute('aria-sort', active ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none');
+  }
+}
+
+function sortMovementsBy(kind, key) {
+  const sort = kind === 'income' ? incomeSort : expenseSort;
+  if (sort.key === key) sort.direction = sort.direction === 'asc' ? 'desc' : 'asc';
+  else {
+    sort.key = key;
+    sort.direction = 'asc';
+  }
+  renderMovements(kind);
+}
+
 async function loadOtherIncome() {
   if (!session) return;
   const version = ++otherIncomeVersion;
   const list = $('#other-income-list');
+  otherIncomes = null;
   list.replaceChildren();
   $('#other-income-table').hidden = true;
   $('#other-income-retry').hidden = true;
@@ -890,28 +956,17 @@ async function loadOtherIncome() {
     const incomes = await rpc('cuotas_listar_otros_ingresos', {});
     if (!session || version !== otherIncomeVersion) return;
     if (!Array.isArray(incomes)) throw new Error('La respuesta de ingresos está incompleta.');
-    const incomeTypes = {
-      certificado_residencia: 'Certificado de residencia',
-      fondo_concursable: 'Fondo Concursable',
-      interes_libreta_ahorro: 'Interés Libreta ahorro'
-    };
     for (const income of incomes) {
       if (!Object.hasOwn(incomeTypes, income.tipo)) throw new Error('Se encontró un tipo de ingreso desconocido.');
-      const row = document.createElement('tr');
-      cell(row, income.fecha.split('-').reverse().join('/'));
-      cell(row, incomeTypes[income.tipo]);
-      cell(row, income.folio || '—');
-      cell(row, income.descripcion);
-      cell(row, money.format(income.monto));
-      cell(row, income.tipo === 'certificado_residencia' && Number(income.monto) === 0 ? 'Nulo' : 'Vigente');
-      addMovementActions(row, 'income', income);
-      list.append(row);
     }
+    otherIncomes = incomes;
+    renderMovements('income');
     const total = incomes.reduce((sum, income) => sum + Number(income.monto), 0);
     $('#other-income-table').hidden = incomes.length === 0;
     $('#other-income-status').textContent = `${incomes.length} ${incomes.length === 1 ? 'ingreso registrado' : 'ingresos registrados'}. Total: ${money.format(total)}.${incomes.some(item => !Number.isInteger(item.revision)) ? ' Para modificar o eliminar, ejecuta supabase/editar_ingresos_egresos.sql en Supabase.' : ''}`;
   } catch (error) {
     if (!session || version !== otherIncomeVersion) return;
+    otherIncomes = null;
     list.replaceChildren();
     $('#other-income-table').hidden = true;
     $('#other-income-status').textContent = error.code === 'PGRST202'
@@ -925,28 +980,23 @@ async function loadExpenses() {
   if (!session) return;
   const version = ++expensesVersion;
   const list = $('#expenses-list');
+  expenses = null;
   list.replaceChildren();
   $('#expenses-table').hidden = true;
   $('#expenses-retry').hidden = true;
   $('#expenses-status').textContent = 'Cargando egresos…';
   try {
-    const expenses = await rpc('cuotas_listar_egresos', {});
+    const loadedExpenses = await rpc('cuotas_listar_egresos', {});
     if (!session || version !== expensesVersion) return;
-    if (!Array.isArray(expenses)) throw new Error('La respuesta de egresos está incompleta.');
-    for (const expense of expenses) {
-      const row = document.createElement('tr');
-      cell(row, expense.fecha.split('-').reverse().join('/'));
-      cell(row, expense.comprobante);
-      cell(row, expense.descripcion);
-      cell(row, money.format(expense.monto));
-      addMovementActions(row, 'expense', expense);
-      list.append(row);
-    }
+    if (!Array.isArray(loadedExpenses)) throw new Error('La respuesta de egresos está incompleta.');
+    expenses = loadedExpenses;
+    renderMovements('expense');
     const total = expenses.reduce((sum, expense) => sum + Number(expense.monto), 0);
     $('#expenses-table').hidden = expenses.length === 0;
     $('#expenses-status').textContent = `${expenses.length} ${expenses.length === 1 ? 'egreso registrado' : 'egresos registrados'}. Total: ${money.format(total)}.${expenses.some(item => !Number.isInteger(item.revision)) ? ' Para modificar o eliminar, ejecuta supabase/editar_ingresos_egresos.sql en Supabase.' : ''}`;
   } catch (error) {
     if (!session || version !== expensesVersion) return;
+    expenses = null;
     list.replaceChildren();
     $('#expenses-table').hidden = true;
     $('#expenses-status').textContent = error.code === 'PGRST202'
@@ -1410,6 +1460,14 @@ $('#open-access').addEventListener('click', () => showView('access'));
 
 $('#expenses-cancel').addEventListener('click', () => resetMovementEdit('expense'));
 $('#other-income-cancel').addEventListener('click', () => resetMovementEdit('income'));
+$('#other-income-sort-headers').addEventListener('click', event => {
+  const button = event.target.closest('[data-movement-sort]');
+  if (button) sortMovementsBy('income', button.dataset.movementSort);
+});
+$('#expenses-sort-headers').addEventListener('click', event => {
+  const button = event.target.closest('[data-movement-sort]');
+  if (button) sortMovementsBy('expense', button.dataset.movementSort);
+});
 $('#expenses-retry').addEventListener('click', loadExpenses);
 $('#expenses-form').addEventListener('submit', event => {
   event.preventDefault();

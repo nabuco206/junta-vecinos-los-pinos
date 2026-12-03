@@ -133,6 +133,8 @@ a todos.
   haya ejecutado `egresos.sql`.
 - **Egresos** registra fecha, número de comprobante, descripción y monto. Su
   listado y total son independientes de las cuotas y de los ingresos.
+  Los listados de ingresos y egresos se ordenan pulsando sus encabezados;
+  vuelve a pulsar para invertir el orden.
   Ambos listados permiten modificar y eliminar con confirmación; los registros
   eliminados quedan fuera de los totales y se conserva una auditoría privada.
 - **Comprobantes** lista los pagos con número de comprobante, incluidos los

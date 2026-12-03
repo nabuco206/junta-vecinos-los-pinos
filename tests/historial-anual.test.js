@@ -403,6 +403,97 @@ test('egresos informa errores y descarta cargas antiguas', async () => {
   assert.equal(app.document.querySelector('#expenses-retry').hidden, false);
 });
 
+test('ordena egresos desde los encabezados sin cambiar totales ni acciones', async () => {
+  const app = setup();
+  const headers = ['fecha', 'monto'].map(key => ({
+    querySelector: () => ({ dataset: { movementSort: key } }),
+    setAttribute: (_name, value) => { headers.find(header => header.key === key).sort = value; },
+    key
+  }));
+  app.document.querySelectorAll = selector => selector === '#expenses-sort-headers th[aria-sort]' ? headers : [];
+  const rows = [
+    { id: 1, revision: 1, fecha: '2026-03-01', comprobante: '10', descripcion: 'Zeta', monto: 200 },
+    { id: 2, revision: 1, fecha: '2025-12-01', comprobante: '2', descripcion: 'Árbol', monto: 100 },
+    { id: 3, revision: 1, fecha: '2026-01-01', comprobante: '1', descripcion: 'Mesa', monto: 150 }
+  ];
+  let calls = 0;
+  app.context.mockRpc = async () => { calls++; return rows; };
+  runInContext('session = {}; rpc = mockRpc', app.context);
+  await runInContext('loadExpenses()', app.context);
+  const list = app.document.querySelector('#expenses-list');
+  const order = () => list.children.map(row => row.children[1].textContent);
+  const click = key => app.document.querySelector('#expenses-sort-headers').listeners.click({
+    target: { closest: () => ({ dataset: { movementSort: key } }) }
+  });
+  assert.deepEqual(order(), ['10', '1', '2']);
+  click('fecha');
+  assert.deepEqual(order(), ['2', '1', '10']);
+  click('fecha');
+  assert.deepEqual(order(), ['10', '1', '2']);
+  click('comprobante');
+  assert.deepEqual(order(), ['1', '2', '10']);
+  click('comprobante');
+  assert.deepEqual(order(), ['10', '2', '1']);
+  click('descripcion');
+  assert.deepEqual(order(), ['2', '1', '10']);
+  click('monto');
+  assert.deepEqual(order(), ['2', '1', '10']);
+  assert.equal(headers[0].sort, 'none');
+  assert.equal(headers[1].sort, 'ascending');
+  click('monto');
+  assert.deepEqual(order(), ['10', '1', '2']);
+  assert.equal(headers[1].sort, 'descending');
+  assert.equal(app.document.querySelector('#expenses-status').textContent, '3 egresos registrados. Total: $450.');
+  list.children[0].children.at(-1).children[0].listeners.click();
+  assert.equal(app.document.querySelector('#expenses-form').elements.comprobante.value, '10');
+  assert.equal(calls, 1);
+  await runInContext('loadExpenses()', app.context);
+  assert.deepEqual(order(), ['10', '1', '2']);
+});
+
+test('ordena ingresos por fecha, tipo, folio, descripción, monto y estado', async () => {
+  const app = setup();
+  const rows = [
+    { id: 1, revision: 1, fecha: '2026-03-01', tipo: 'certificado_residencia', folio: '10', descripcion: 'Zeta', monto: 0 },
+    { id: 2, revision: 1, fecha: '2025-12-01', tipo: 'fondo_concursable', folio: null, descripcion: 'Árbol', monto: 100 },
+    { id: 3, revision: 1, fecha: '2026-01-01', tipo: 'certificado_residencia', folio: '2', descripcion: 'Mesa', monto: 150 }
+  ];
+  let calls = 0;
+  app.context.mockRpc = async () => { calls++; return rows; };
+  runInContext('session = {}; rpc = mockRpc', app.context);
+  await runInContext('loadOtherIncome()', app.context);
+  const list = app.document.querySelector('#other-income-list');
+  const order = () => list.children.map(row => row.children[3].textContent);
+  const click = key => app.document.querySelector('#other-income-sort-headers').listeners.click({
+    target: { closest: () => ({ dataset: { movementSort: key } }) }
+  });
+  assert.deepEqual(order(), ['Zeta', 'Mesa', 'Árbol']);
+  click('fecha');
+  assert.deepEqual(order(), ['Árbol', 'Mesa', 'Zeta']);
+  click('tipo');
+  assert.deepEqual(order(), ['Zeta', 'Mesa', 'Árbol']);
+  click('tipo');
+  assert.deepEqual(order(), ['Árbol', 'Zeta', 'Mesa']);
+  click('folio');
+  assert.deepEqual(order(), ['Mesa', 'Zeta', 'Árbol']);
+  click('folio');
+  assert.deepEqual(order(), ['Zeta', 'Mesa', 'Árbol']);
+  click('descripcion');
+  assert.deepEqual(order(), ['Árbol', 'Mesa', 'Zeta']);
+  click('monto');
+  assert.deepEqual(order(), ['Zeta', 'Árbol', 'Mesa']);
+  click('estado');
+  assert.deepEqual(order(), ['Zeta', 'Árbol', 'Mesa']);
+  click('estado');
+  assert.deepEqual(order(), ['Árbol', 'Mesa', 'Zeta']);
+  assert.equal(app.document.querySelector('#other-income-status').textContent, '3 ingresos registrados. Total: $250.');
+  list.children[0].children.at(-1).children[0].listeners.click();
+  assert.equal(app.document.querySelector('#other-income-form').elements.descripcion.value, 'Árbol');
+  assert.equal(calls, 1);
+  await runInContext('loadOtherIncome()', app.context);
+  assert.deepEqual(order(), ['Árbol', 'Mesa', 'Zeta']);
+});
+
 for (const kind of ['income', 'expense']) {
   test(`permite modificar y confirmar eliminación de ${kind}`, async () => {
     const app = setup();
